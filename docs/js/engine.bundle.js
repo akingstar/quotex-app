@@ -223,6 +223,13 @@ var process={env:{},uptime:function(){return 0}};
           name: "Mean Reversion",
           description: "Targets RSI/Stochastic exhaustion, Bollinger Band extremes, and reversal candlesticks."
         },
+        ema: { id: "ema", name: "EMA 9/21 Cross", description: "EMA 9/21 Cross, 1 candle expiry." },
+        rsi: { id: "rsi", name: "RSI 30/70 Reversal", description: "RSI 30/70 Reversal, 1 candle expiry." },
+        bollinger: { id: "bollinger", name: "Bollinger Bounce", description: "Bollinger Bounce, 1 candle expiry." },
+        stoch: { id: "stoch", name: "Stochastic Cross", description: "Stochastic Cross, 1 candle expiry." },
+        macd: { id: "macd", name: "MACD Flip", description: "MACD Flip, 1 candle expiry." },
+        engulfing: { id: "engulfing", name: "Engulfing Candle", description: "Engulfing Candle, 1 candle expiry." },
+        consensus: { id: "consensus", name: "Consensus (2+ agree)", description: "Consensus (2+ agree), 1 candle expiry." },
         video: {
           id: "video",
           name: "Video Price Action",
@@ -1142,13 +1149,73 @@ var process={env:{},uptime:function(){return 0}};
     }
   });
 
+  // src/engine/strategies.js
+  var require_strategies = __commonJS({
+    "src/engine/strategies.js"(exports, module) {
+      "use strict";
+      var { computeAllIndicators } = require_indicators();
+      var { videoSignal } = require_videoStrategy();
+      var at = (a, o = 0) => a[a.length - 1 - o];
+      var pick = (up, down) => up ? "CALL" : down ? "PUT" : "WAIT";
+      var RULES = {
+        ema: ["EMA 9/21 Cross", (c, i) => pick(
+          at(i.ema9, 1) <= at(i.ema21, 1) && at(i.ema9) > at(i.ema21),
+          at(i.ema9, 1) >= at(i.ema21, 1) && at(i.ema9) < at(i.ema21)
+        )],
+        rsi: ["RSI 30/70 Reversal", (c, i) => pick(
+          at(i.rsi, 1) < 30 && at(i.rsi) >= 30,
+          at(i.rsi, 1) > 70 && at(i.rsi) <= 70
+        )],
+        bollinger: ["Bollinger Bounce", (c, i) => pick(
+          at(c, 1).close < at(i.bollinger.lower, 1) && at(c).close > at(i.bollinger.lower),
+          at(c, 1).close > at(i.bollinger.upper, 1) && at(c).close < at(i.bollinger.upper)
+        )],
+        stoch: ["Stochastic Cross", (c, i) => {
+          const k = i.stochastic.k, d = i.stochastic.d;
+          return pick(
+            at(k) < 25 && at(k, 1) <= at(d, 1) && at(k) > at(d),
+            at(k) > 75 && at(k, 1) >= at(d, 1) && at(k) < at(d)
+          );
+        }],
+        macd: ["MACD Flip", (c, i) => {
+          const h = i.macd.histogram;
+          return pick(at(h, 1) <= 0 && at(h) > 0, at(h, 1) >= 0 && at(h) < 0);
+        }],
+        engulfing: ["Engulfing Candle", (c) => {
+          const a = at(c, 1), b = at(c);
+          return pick(
+            a.close < a.open && b.close > a.open && b.open <= a.close,
+            a.close > a.open && b.close < a.open && b.open >= a.close
+          );
+        }],
+        video: ["Video Price Action", (c) => videoSignal(c).signal]
+      };
+      RULES.consensus = ["Consensus (2+ agree)", (c, i) => {
+        const votes = Object.keys(RULES).filter((k) => k !== "consensus").map((k) => RULES[k][1](c, i));
+        const up = votes.filter((v) => v === "CALL").length;
+        const down = votes.filter((v) => v === "PUT").length;
+        return pick(up >= 2 && !down, down >= 2 && !up);
+      }];
+      function ruleSignal(key, all) {
+        const last = at(all);
+        const step = last.time - at(all, 1).time;
+        const now = last.time > 1e12 ? Date.now() : Date.now() / 1e3;
+        const c = last.time + step > now ? all.slice(0, -1) : all;
+        const signal = RULES[key][1](c, computeAllIndicators(c));
+        const name = RULES[key][0];
+        return { signal, why: signal === "WAIT" ? `${name}: setup nahi bana.` : `${name}: ${signal}, next 1 candle.` };
+      }
+      module.exports = { RULES, ruleSignal };
+    }
+  });
+
   // src/engine/predictor.js
   var require_predictor = __commonJS({
     "src/engine/predictor.js"(exports, module) {
       "use strict";
       var { computeAllIndicators } = require_indicators();
       var { detectPatterns } = require_patterns();
-      var { videoSignal } = require_videoStrategy();
+      var { RULES, ruleSignal } = require_strategies();
       var STRATEGY_WEIGHTS = {
         balanced: { trend: 0.32, momentum: 0.28, volatility: 0.18, priceAction: 0.22 },
         trend: { trend: 0.5, momentum: 0.2, volatility: 0.1, priceAction: 0.2 },
@@ -1167,14 +1234,14 @@ var process={env:{},uptime:function(){return 0}};
         return Math.tanh(x);
       }
       function predictMarket(candles, options = {}) {
-        if (options.strategy === "video" && Array.isArray(candles) && candles.length >= 30) {
+        if (Object.hasOwn(RULES, options.strategy) && Array.isArray(candles) && candles.length >= 30) {
           const base = predictMarket(candles, { ...options, strategy: "balanced" });
-          const { signal: signal2, why } = videoSignal(candles);
+          const { signal: signal2, why } = ruleSignal(options.strategy, candles);
           const score = signal2 === "WAIT" ? 50 : 65;
           const call2 = signal2 === "CALL" ? score : 100 - score;
           return {
             ...base,
-            strategy: "video",
+            strategy: options.strategy,
             signal: signal2,
             direction: signal2 === "CALL" ? "BULLISH" : signal2 === "PUT" ? "BEARISH" : "NEUTRAL",
             confidence: score,

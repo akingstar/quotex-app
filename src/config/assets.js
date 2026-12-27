@@ -216,6 +216,13 @@ const STRATEGIES = {
     name: 'Mean Reversion',
     description: 'Targets RSI/Stochastic exhaustion, Bollinger Band extremes, and reversal candlesticks.'
   },
+  ema: { id: 'ema', name: 'EMA 9/21 Cross', description: 'EMA 9/21 Cross, 1 candle expiry.' },
+  rsi: { id: 'rsi', name: 'RSI 30/70 Reversal', description: 'RSI 30/70 Reversal, 1 candle expiry.' },
+  bollinger: { id: 'bollinger', name: 'Bollinger Bounce', description: 'Bollinger Bounce, 1 candle expiry.' },
+  stoch: { id: 'stoch', name: 'Stochastic Cross', description: 'Stochastic Cross, 1 candle expiry.' },
+  macd: { id: 'macd', name: 'MACD Flip', description: 'MACD Flip, 1 candle expiry.' },
+  engulfing: { id: 'engulfing', name: 'Engulfing Candle', description: 'Engulfing Candle, 1 candle expiry.' },
+  consensus: { id: 'consensus', name: 'Consensus (2+ agree)', description: 'Consensus (2+ agree), 1 candle expiry.' },
   video: {
     id: 'video',
     name: 'Video Price Action',

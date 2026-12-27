@@ -2,7 +2,7 @@
 
 const { computeAllIndicators } = require('./indicators');
 const { detectPatterns } = require('./patterns');
-const { videoSignal } = require('./videoStrategy');
+const { RULES, ruleSignal } = require('./strategies');
 
 /**
  * Multi-Factor Quantitative Signal & Prediction Engine
@@ -40,15 +40,15 @@ function tanhClamp(x) {
  * @param {Object} options - { strategy: 'balanced'|'trend'|'reversal'|'scalping', decimals: number }
  */
 function predictMarket(candles, options = {}) {
-  if (options.strategy === 'video' && Array.isArray(candles) && candles.length >= 30) {
+  if (Object.hasOwn(RULES, options.strategy) && Array.isArray(candles) && candles.length >= 30) {
     const base = predictMarket(candles, { ...options, strategy: 'balanced' });
-    const { signal, why } = videoSignal(candles);
+    const { signal, why } = ruleSignal(options.strategy, candles);
     // 65 is a fixed rule-match score, not a measured win probability.
     const score = signal === 'WAIT' ? 50 : 65;
     const call = signal === 'CALL' ? score : 100 - score;
     return {
       ...base,
-      strategy: 'video',
+      strategy: options.strategy,
       signal,
       direction: signal === 'CALL' ? 'BULLISH' : signal === 'PUT' ? 'BEARISH' : 'NEUTRAL',
       confidence: score,
