@@ -248,6 +248,11 @@ function getStrategy(id) {
   return STRATEGIES[id] || STRATEGIES.balanced;
 }
 
+// Only Binance crypto has a real feed here: drop simulated pairs and sub-minute frames.
+for (let i = ASSETS.length - 1; i >= 0; i--) if (ASSETS[i].feedType !== 'crypto') ASSETS.splice(i, 1);
+delete TIMEFRAMES['5s'];
+delete TIMEFRAMES['15s'];
+
 module.exports = {
   ASSETS,
   TIMEFRAMES,

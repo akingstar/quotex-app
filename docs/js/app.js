@@ -203,6 +203,7 @@
     const decimals = payload.asset?.decimals ?? asset.decimals ?? 2;
 
     state.latestCandle = payload.latestCandle || payload.candles?.[payload.candles.length - 1];
+    if (payload.candles) state.candles = payload.candles;
     state.lastPrediction = payload.prediction || null;
     state.activeBarSec = payload.activeBarSec || 60;
     state.countdownSec = payload.secondsRemaining || state.activeBarSec;
@@ -471,7 +472,9 @@
       (s) => s.status === 'PENDING' && s.symbol === state.selectedAsset && s.candleTime < state.latestCandle.time
     );
     for (const s of pending) {
-      const exitPrice = state.latestCandle.close;
+      const own = (state.candles || []).find((c) => c.time === s.candleTime);
+      if (!own || s.timeframe !== state.timeframe) continue;
+      const exitPrice = own.close;
       const won =
         (s.signal === 'CALL' && exitPrice > s.entryPrice) ||
         (s.signal === 'PUT' && exitPrice < s.entryPrice);

@@ -101,10 +101,10 @@ test('Full HTTP API Server endpoints work end-to-end', async () => {
 
     // 2. Assets
     const assetsRes = await fetch(`${base}/api/assets?mode=sim`).then((r) => r.json());
-    assert.ok(Array.isArray(assetsRes.assets) && assetsRes.assets.length >= 10);
+    assert.ok(Array.isArray(assetsRes.assets) && assetsRes.assets.length >= 1);
 
     // 3. Market snapshot (sim mode for instant offline determinism)
-    const marketRes = await fetch(`${base}/api/market?symbol=EURUSD_OTC&tf=1m&strategy=balanced&mode=sim`).then((r) =>
+    const marketRes = await fetch(`${base}/api/market?symbol=BTCUSDT&tf=1m&strategy=balanced&mode=sim`).then((r) =>
       r.json()
     );
     assert.ok(Array.isArray(marketRes.candles) && marketRes.candles.length >= 100);
@@ -124,9 +124,9 @@ test('Full HTTP API Server endpoints work end-to-end', async () => {
     const btRes = await fetch(`${base}/api/backtest`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ symbol: 'BTCUSDT_OTC', tf: '1m', mode: 'sim', bars: 200, minConfidence: 55 })
+      body: JSON.stringify({ symbol: 'BTCUSDT', tf: '1m', mode: 'sim', bars: 200, minConfidence: 55 })
     }).then((r) => r.json());
-    assert.ok(btRes.metrics && typeof btRes.metrics.winRate === 'number');
+    assert.ok(btRes.error, 'simulated data must not be backtested');
 
     // 6. Signal History POST + PATCH
     const postHist = await fetch(`${base}/api/history`, {

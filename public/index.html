@@ -28,7 +28,6 @@
           <label for="feedModeSelect">Feed</label>
           <select id="feedModeSelect" class="select-compact">
             <option value="auto">Auto (Live + Fallback)</option>
-            <option value="sim">OTC Simulator</option>
           </select>
         </div>
 
@@ -72,12 +71,10 @@
       <!-- Left Sidebar: Market Watchlist -->
       <aside class="sidebar">
         <div class="sidebar-header">
-          <input id="assetSearch" type="search" placeholder="Search pair (BTC, EUR, OTC)..." class="search-input" />
+          <input id="assetSearch" type="search" placeholder="Search pair (BTC, ETH)..." class="search-input" />
           <div class="category-tabs" role="tablist">
             <button class="cat-tab active" data-cat="All">All</button>
             <button class="cat-tab" data-cat="Crypto">Crypto</button>
-            <button class="cat-tab" data-cat="Forex">Forex</button>
-            <button class="cat-tab" data-cat="OTC">OTC</button>
           </div>
         </div>
         <div id="watchlist" class="watchlist" role="listbox" aria-label="Market Assets"></div>
@@ -102,8 +99,6 @@
 
           <div class="chart-toolbar">
             <div class="tf-group" id="timeframeGroup" role="group" aria-label="Timeframe">
-              <button class="tf-btn" data-tf="5s">5s</button>
-              <button class="tf-btn" data-tf="15s">15s</button>
               <button class="tf-btn active" data-tf="1m">1m</button>
               <button class="tf-btn" data-tf="5m">5m</button>
               <button class="tf-btn" data-tf="15m">15m</button>

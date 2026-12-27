@@ -304,16 +304,15 @@ async function handleApiRequest(req, res) {
       const barCount = Math.min(800, Math.max(120, Number(body.bars) || 360));
 
       const { session, asset } = await marketService.getOrCreateSession(symbol, tfLabel, mode);
-      let candles = session.candles;
-
-      // If more bars requested than active session window, synthesize extended causal history
-      if (candles.length < barCount) {
-        const { SyntheticSeries } = require('../market/candleStore');
-        const ext = new SyntheticSeries(asset, getTimeframe(tfLabel).seconds, barCount);
-        candles = ext.candles;
-      } else {
-        candles = candles.slice(-barCount);
+      // Backtest only on real Binance candles, never on generated data.
+      const real =
+        session.source === 'LIVE_BINANCE' &&
+        (await marketService.fetchBinanceCandles(asset.binanceSymbol, getTimeframe(tfLabel).binanceInterval, Math.max(barCount, 120)));
+      if (!real) {
+        sendJson(res, 400, { error: 'Real market data nahi mila, isliye backtest nahi chalaya.' });
+        return true;
       }
+      const candles = real.slice(0, -1); // drop the unfinished candle
 
       const result = runBacktest(candles, {
         strategy,

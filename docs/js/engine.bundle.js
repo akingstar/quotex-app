@@ -251,6 +251,9 @@ var process={env:{},uptime:function(){return 0}};
       function getStrategy(id) {
         return STRATEGIES[id] || STRATEGIES.balanced;
       }
+      for (let i = ASSETS.length - 1; i >= 0; i--) if (ASSETS[i].feedType !== "crypto") ASSETS.splice(i, 1);
+      delete TIMEFRAMES["5s"];
+      delete TIMEFRAMES["15s"];
       module.exports = {
         ASSETS,
         TIMEFRAMES,
@@ -1942,14 +1945,12 @@ var process={env:{},uptime:function(){return 0}};
             const strategy = getStrategy(body.strategy).id;
             const barCount = Math.min(800, Math.max(120, Number(body.bars) || 360));
             const { session, asset } = await marketService.getOrCreateSession(symbol, tfLabel, mode);
-            let candles = session.candles;
-            if (candles.length < barCount) {
-              const { SyntheticSeries } = require_candleStore();
-              const ext = new SyntheticSeries(asset, getTimeframe(tfLabel).seconds, barCount);
-              candles = ext.candles;
-            } else {
-              candles = candles.slice(-barCount);
+            const real = session.source === "LIVE_BINANCE" && await marketService.fetchBinanceCandles(asset.binanceSymbol, getTimeframe(tfLabel).binanceInterval, Math.max(barCount, 120));
+            if (!real) {
+              sendJson(res, 400, { error: "Real market data nahi mila, isliye backtest nahi chalaya." });
+              return true;
             }
+            const candles = real.slice(0, -1);
             const result = runBacktest(candles, {
               strategy,
               expiryCandles: Number(body.expiryCandles) || 1,
