@@ -56,4 +56,5 @@ if(r)$('sig').textContent=r.fn(f)==='up'?'CALL':'PUT';
 $('info').textContent=`${file.name}: ${c.length} candles. ${r?r.name+', test '+r.test.p.toFixed(1)+'% ('+r.test.t+').':'Koi rule test pass nahi kar paya.'} Yeh file ki aakhri candle ke BAAD wali candle ke liye hai; file purani ho to signal bekaar hai.`;
 $('st').innerHTML='<tr><th>Rule<th>Chunne wala hissa<th>Naya test</tr>'+rules.map(r=>`<tr><td>${r.name}<td>${r.val.p.toFixed(1)}% (${r.val.t})<td>${r.test.p.toFixed(1)}% (${r.test.t})</tr>`).join('')};
 $('go').onclick=start;$('clr').onclick=()=>{log=[];save();stats()};stats();
-</script></body></html>
+</script><script src="js/remember.js"></script>
+</body></html>

@@ -1,0 +1,30 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const P = require('../docs/js/paper.js');
+
+test('entry and exit use the last real trade, never a later one', () => {
+  const t = [{ T: 1000, p: '5' }, { T: 2000, p: '6' }, { T: 2001, p: '9' }];
+  assert.strictEqual(P.priceAt(t, 2000, 500).p, 6);
+  assert.strictEqual(P.priceAt(t, 9000, 500), null);
+});
+test('missing price is UNVERIFIED, never WIN or LOSS', () => {
+  assert.strictEqual(P.result('CALL', 5, null), 'UNVERIFIED');
+  assert.strictEqual(P.result('PUT', 5, 4), 'WIN');
+  assert.strictEqual(P.result('CALL', 5, 5), 'DRAW');
+});
+test('late and stale signals are rejected at candle boundaries', () => {
+  assert.ok(!P.isLate(61000, 60000, 60));
+  assert.ok(P.isLate(70000, 60000, 60));
+  assert.ok(P.isStale({ T: 1000 }, 5000) && P.isStale(undefined, 1));
+});
+test('same pair, expiry and candle has one key', () => {
+  assert.strictEqual(P.recKey({ s: 'A', dur: 5, bar: 10, at: 1 }), P.recKey({ s: 'A', dur: 5, bar: 10, at: 2 }));
+});
+test('calibration needs 30 live results, Brier and drawdown are right', () => {
+  const list = Array.from({ length: 30 }, (_, i) => ({ kind: 'live', raw: 60, bar: i, res: i < 15 ? 'WIN' : 'LOSS' }));
+  assert.strictEqual(P.calibrate(list.slice(1), 60), null);
+  assert.strictEqual(P.calibrate(list, 60), 0.5);
+  assert.ok(Math.abs(P.brier(list, 'raw') - 0.26) < 1e-9);
+  assert.ok(P.stats(list, 85).dd > 14.9);
+  assert.ok(P.strictLow(60, 100) < 54);
+});
