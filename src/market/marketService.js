@@ -23,7 +23,7 @@ class MarketService {
    */
   // 5s/10s/15s are built from real 1s klines, 2m from real 1m klines.
   async fetchBinanceCandles(binanceSymbol, interval = '1m', limit = 200) {
-    const agg = { '5s': ['1s', 5, 1], '10s': ['1s', 10, 1], '15s': ['1s', 15, 1], '2m': ['1m', 120, 60] }[interval];
+    const agg = { '5s': ['1s', 5, 1], '10s': ['1s', 10, 1], '15s': ['1s', 15, 1], '30s': ['1s', 30, 1], '2m': ['1m', 120, 60] }[interval];
     if (!agg) return this.fetchKlines(binanceSymbol, interval, limit);
     const [base, size, step] = agg;
     const cache = ((this.baseCache ??= {})[binanceSymbol + base] ??= new Map());
@@ -32,12 +32,15 @@ class MarketService {
     if (!latest) return null;
     if (cache.size && latest[0].time > Math.max(...cache.keys()) + step) cache.clear(); // gap: reload
     latest.forEach((k) => cache.set(k.time, k));
-    let first = Math.min(...cache.keys());
-    while (cache.size < need) {
-      const older = await this.fetchKlines(binanceSymbol, base, 1000, first * 1000 - 1);
-      if (!older) break;
-      older.forEach((k) => cache.set(k.time, k));
-      first = older[0].time;
+    // Older pages are fetched together instead of one by one.
+    const missing = Math.ceil((need - cache.size) / 1000);
+    if (missing > 0) {
+      const first = Math.min(...cache.keys());
+      const pages = await Promise.all(
+        Array.from({ length: missing }, (_, i) =>
+          this.fetchKlines(binanceSymbol, base, 1000, (first - i * 1000 * step) * 1000 - 1))
+      );
+      pages.forEach((page) => page && page.forEach((k) => cache.set(k.time, k)));
     }
     const keys = [...cache.keys()].sort((a, b) => a - b);
     keys.slice(0, Math.max(0, keys.length - 13000)).forEach((t) => cache.delete(t));

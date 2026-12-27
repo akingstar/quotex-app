@@ -2,7 +2,7 @@
 <style>body{font-family:system-ui;background:#070b14;color:#f1f5f9;margin:0;padding:12px;max-width:720px;margin:auto}select,button{padding:10px;border-radius:10px;background:#18233c;color:#fff;border:1px solid #334155;margin:2px}.c{background:#121a2d;border-radius:12px;padding:12px;margin:10px 0;overflow-x:auto}#sig{font-size:40px;font-weight:800}table{width:100%;font-size:13px;border-collapse:collapse}td,th{padding:4px;text-align:left;border-bottom:1px solid #24304d}</style></head><body>
 <h2>AI Lab (real crypto data)</h2>
 <select id="sym"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>BNBUSDT</option><option>XRPUSDT</option></select>
-<select id="tf"><option value="5">5s</option><option value="10">10s</option><option value="15">15s</option><option value="60" selected>1m</option></select>
+<select id="tf"><option value="5">5s</option><option value="10">10s</option><option value="15">15s</option><option value="30">30s</option><option value="60" selected>1m</option></select>
 <button id="go">Start / Relearn</button><button id="clr">Record saaf karo</button>
 <div class="c"><div id="sig">-</div><div id="info">Start dabao.</div></div>
 <div class="c"><b>OTC chart file (CSV: open,high,low,close)</b><br><input type="file" id="csv" accept=".csv,.txt"></div>
@@ -13,7 +13,11 @@ const $=i=>document.getElementById(i),KEY='ailab-v1',BE=54.1;
 let log=[];try{log=JSON.parse(localStorage.getItem(KEY))||[]}catch{}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(log.slice(-1000)))}catch{}};
 let run=0,data=new Map,best=null,lastBar=0,learnedAt=0;
-async function klines(s,iv,end){const u=`https://data-api.binance.vision/api/v3/klines?symbol=${s}&interval=${iv}&limit=1000${end?'&endTime='+end:''}`;const r=await fetch(u);if(!r.ok)throw Error('Binance '+r.status);return r.json()}
+// History is kept on this device (IndexedDB), so only new candles are downloaded.
+const db=new Promise(res=>{const q=indexedDB.open('ailab',1);q.onupgradeneeded=()=>q.result.createObjectStore('h');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)});
+async function load(k){const d=await db;if(!d)return[];return new Promise(res=>{const q=d.transaction('h').objectStore('h').get(k);q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([])})}
+async function store(k){const d=await db;if(d)d.transaction('h','readwrite').objectStore('h').put([...data].sort((a,b)=>a[0]-b[0]).slice(-20000),k)}
+async function klines(s,iv,end,n=1000){const u=`https://data-api.binance.vision/api/v3/klines?symbol=${s}&interval=${iv}&limit=${n}${end?'&endTime='+end:''}`;const r=await fetch(u);if(!r.ok)throw Error('Binance '+r.status);return r.json()}
 const add=rows=>rows.forEach(k=>{if(k[6]<Date.now())data.set(k[0]/1000,[+k[1],+k[2],+k[3],+k[4]])});
 function candles(step){const out=[];let c=null;const last=Math.max(...data.keys()),base=step<60?1:60;
 for(const t of [...data.keys()].sort((a,b)=>a-b)){const [o,h,l,cl]=data.get(t),b=t-t%step;
@@ -45,8 +49,11 @@ if(x.res==='LOSS')x.why=Math.abs(k.c-k.o)<.3*x.range?'bahut chhota move':(x.tren
 // Learn from own mistakes: stop a rule in a context where it keeps losing.
 const blocked=(name,ctx)=>{const d=log.filter(x=>x.rule===name&&x.ctx===ctx&&(x.res==='WIN'||x.res==='LOSS'));return d.length>=10&&d.filter(x=>x.res==='WIN').length/d.length<.5};
 async function start(){const id=++run,s=$('sym').value,tf=+$('tf').value,iv=tf<60?'1s':'1m',ms=tf<60?1e6:6e7;data=new Map;lastBar=0;learnedAt=0;$('sig').textContent='...';$('info').textContent='History load ho rahi hai...';
-try{const now=Date.now(),pages=await Promise.all([...Array(tf<60?15:5)].map((_,i)=>klines(s,iv,now-i*ms)));if(id!==run)return;pages.forEach(add)}catch(e){$('info').textContent='Real data nahi mila: '+e.message;return}
-while(id===run){try{add(await klines(s,iv));const c=candles(tf),bar=c.at(-1);
+const k=s+iv,step=tf<60?1:60,max=tf<60?15:5;let saved=Date.now();
+try{const old=await load(k),now=Date.now(),gap=old.length?(now/1000-old.at(-1)[0])/step:1e9,need=Math.min(max,Math.ceil((gap+5)/1000));
+const pages=await Promise.all([...Array(need)].map((_,i)=>klines(s,iv,now-i*ms)));if(id!==run)return;
+if(gap<max*1000-5)old.forEach(r=>data.set(r[0],r[1]));pages.forEach(add);store(k)}catch(e){$('info').textContent='Real data nahi mila: '+e.message;return}
+while(id===run){try{const behind=Date.now()/1000-Math.max(...data.keys());add(await klines(s,iv,0,behind/step>8?1000:10));if(Date.now()-saved>6e4){saved=Date.now();store(k)}const c=candles(tf),bar=c.at(-1);
 if(id===run&&bar&&bar.t!==lastBar){lastBar=bar.t;settle(c,s,tf);const F=features(c);
 if(Date.now()-learnedAt>3e5){best=learn(c,F);learnedAt=Date.now();$('st').innerHTML='<tr><th>Rule<th>Chunne wala hissa<th>Naya test</tr>'+best.map(r=>`<tr><td>${r.name}<td>${r.val.p.toFixed(1)}% (${r.val.t})<td>${r.test.p.toFixed(1)}% (${r.test.t})</tr>`).join('')}
 const f=F.at(-1),ctx=f.trend+f.rsi+f.body,r=best.find(r=>r.val.t>=30&&r.val.p>BE&&r.test.t>=30&&r.test.p>BE&&r.fn(f)&&!blocked(r.name,ctx)),late=Date.now()/1000-(bar.t+tf)>tf*.4;
