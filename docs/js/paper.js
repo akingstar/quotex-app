@@ -62,4 +62,20 @@ function curve(list) {
   }
   return Object.values(g).filter((v) => v.n >= 30).map((v) => ({ ...v, actual: (100 * v.w) / v.n }));
 }
-if (typeof module !== 'undefined') module.exports = { recKey, priceAt, maxAge, isStale, isLate, result, calibrate, brier, stats, strictLow, lessons, isOff, curve };
+// Best pair+rule by the app's OWN settled record. Needs minN results, or it is not shown.
+function verifiedRank(list, minN = 20, be = 54.05) {
+  const g = {};
+  for (const x of list) {
+    if (x.kind !== 'live' || !done(x)) continue;
+    const k = `${x.s}|${x.rule}|${x.dur}`;
+    const v = (g[k] ??= { s: x.s, rule: x.rule, dur: x.dur, w: 0, n: 0 });
+    v.w += x.res === 'WIN';
+    v.n++;
+  }
+  return Object.values(g)
+    .filter((v) => v.n >= minN)
+    .map((v) => ({ ...v, rate: (100 * v.w) / v.n, low: strictLow(v.w, v.n) }))
+    .sort((a, b) => b.low - a.low)
+    .slice(0, 3);
+}
+if (typeof module !== 'undefined') module.exports = { recKey, priceAt, maxAge, isStale, isLate, result, calibrate, brier, stats, strictLow, lessons, isOff, curve, verifiedRank };

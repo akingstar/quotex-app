@@ -5,7 +5,8 @@
 <select id="mode"><option value="strict">Sakht (bharose wala)</option><option value="research">Research (kamzor bhi)</option></select>
 <label>Payout % <input id="pay" type="number" value="85" min="50" max="99" style="width:60px"></label>
 <button id="go">Scan shuru</button><button id="csv">CSV</button>
-<div id="st" class="c">Scan shuru dabao. Page khula rakho.</div><div id="top"></div><div id="learn" class="c"></div>
+<div id="st" class="c">Scan shuru dabao. Page khula rakho.</div><div class="c"><b>Sabse sahi (apne settled record se, kam se kam 20 result)</b><div id="best"></div></div>
+<div id="top"></div><div id="learn" class="c"></div>
 <div class="c"><b>Live-feed paper record</b> (Binance, asli paisa nahi). Backtest % upar cards mein alag hai. Quotex se verified: 0 (koi source nahi).<div id="acc"></div><table id="log"></table></div>
 <script src="js/core.js"></script><script src="js/paper.js"></script><script src="js/store.js"></script>
 <script>
@@ -31,6 +32,8 @@ function stats_(){const pay=+$('pay').value||85,live=log.filter(x=>x.kind==='liv
 grp=k=>Object.entries(Object.groupBy(live.filter(x=>x.res==='WIN'||x.res==='LOSS'),x=>x[k])).map(([n,v])=>{const g=stats(v,pay);return`${n}: ${g.w}/${g.n} (${g.exp.toFixed(2)})`}).join(', ')||'-';
 $('acc').innerHTML=`WIN ${a.w} · LOSS ${a.l} · DRAW ${live.filter(x=>x.res==='DRAW').length} · UNVERIFIED ${live.filter(x=>x.res==='UNVERIFIED').length} · Pending ${live.filter(x=>!x.res).length}<br>Win ${f(a.rate)}% (break-even ${(10000/(100+pay)).toFixed(1)}%), expectancy ${a.exp.toFixed(3)}, drawdown ${a.dd.toFixed(2)}<br>Brier ${f(brier(live,'raw'),3)} (0.25 se kam hona chahiye)<br><small>Pair: ${grp('s')}<br>Rule: ${grp('rule')}<br>Expiry: ${grp('dur')}<br>Purane legacy record: ${log.length-live.length} (ginti mein nahi)</small>`;
 $('learn').innerHTML=lessonsHtml(log,pay);
+const best=verifiedRank(log,20,10000/(100+pay));
+$('best').innerHTML=best.length?best.map((v,i)=>`#${i+1} <b>${v.s}</b> · ${v.rule} · ${v.dur}s: ${v.w}/${v.n} sahi (${v.rate.toFixed(1)}%), 95% lower bound ${v.low.toFixed(1)}%`).join('<br>'):'Abhi koi pair+rule 20 settled results ka nahi hua. Bina record ke "sabse sahi" nahi dikhaya ja sakta.';
 $('log').innerHTML='<tr><th>Time<th>Pair<th>Signal<th>Entry<th>Exit<th>Result</tr>'+live.sort((p,q)=>p.bar-q.bar).slice(-20).reverse().map(x=>`<tr><td>${new Date(x.at).toLocaleTimeString()}<td>${x.s}<td class="${x.sig}">${x.sig}<td>${x.entry}<td>${x.exit??'-'}<td>${x.res||'...'}</tr>`).join('')}
 async function scan(dur){const found=[],pay=+$('pay').value||85,be=10000/(100+pay),strict=$('mode').value==='strict';let ok=0;const off=lessons(log,be);
 await Promise.all(syms.map(async s=>{try{const c=await history(s,dur);if(c.length<300||Date.now()/1000-c.at(-1).t>dur*2+3)return;ok++;const F=features(c),f=F.at(-1);

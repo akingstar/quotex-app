@@ -41,3 +41,9 @@ test('bot selection never reads the test window', () => {
   const pick = src.slice(src.indexOf('const r = learn'), src.indexOf('if (r) found.push'));
   assert.ok(!/\.test\./.test(pick), 'selection must not use test window');
 });
+test('verified best needs 20 settled results and ranks by lower bound', () => {
+  const L = Array.from({ length: 25 }, (_, i) => ({ kind: 'live', s: 'A', rule: 'R', dur: 60, res: i < 18 ? 'WIN' : 'LOSS' }));
+  assert.strictEqual(P.verifiedRank(L, 20).length, 1);
+  assert.strictEqual(P.verifiedRank(L.slice(0, 10), 20).length, 0);
+  assert.strictEqual(P.verifiedRank([{ kind: 'live', s: 'A', rule: 'R', dur: 60, res: 'UNVERIFIED' }], 1).length, 0);
+});
