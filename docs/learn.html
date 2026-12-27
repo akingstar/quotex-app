@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Lab</title>
+<style>body{font-family:system-ui;background:#070b14;color:#f1f5f9;margin:0;padding:12px;max-width:720px;margin:auto}select,button{padding:10px;border-radius:10px;background:#18233c;color:#fff;border:1px solid #334155;margin:2px}.c{background:#121a2d;border-radius:12px;padding:12px;margin:10px 0;overflow-x:auto}#sig{font-size:40px;font-weight:800}table{width:100%;font-size:13px;border-collapse:collapse}td,th{padding:4px;text-align:left;border-bottom:1px solid #24304d}</style></head><body>
+<h2>AI Lab (real crypto data)</h2>
+<select id="sym"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>BNBUSDT</option><option>XRPUSDT</option></select>
+<select id="tf"><option value="5">5s</option><option value="10">10s</option><option value="15">15s</option><option value="60" selected>1m</option></select>
+<button id="go">Start / Relearn</button><button id="clr">Record saaf karo</button>
+<div class="c"><div id="sig">-</div><div id="info">Start dabao.</div></div>
+<div class="c"><b>Strategies (itihaas par)</b><table id="st"></table></div>
+<div class="c"><b>Aapke live predictions</b><div id="acc"></div><table id="log"></table></div>
+<script>
+const $=i=>document.getElementById(i),KEY='ailab-v1',BE=54.1;
+let log=[];try{log=JSON.parse(localStorage.getItem(KEY))||[]}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(log.slice(-1000)))}catch{}};
+let run=0,data=new Map,best=null,lastBar=0,learnedAt=0;
+async function klines(s,iv,end){const u=`https://data-api.binance.vision/api/v3/klines?symbol=${s}&interval=${iv}&limit=1000${end?'&endTime='+end:''}`;const r=await fetch(u);if(!r.ok)throw Error('Binance '+r.status);return r.json()}
+const add=rows=>rows.forEach(k=>{if(k[6]<Date.now())data.set(k[0]/1000,[+k[1],+k[2],+k[3],+k[4]])});
+function candles(step){const out=[];let c=null;const last=Math.max(...data.keys()),base=step<60?1:60;
+for(const t of [...data.keys()].sort((a,b)=>a-b)){const [o,h,l,cl]=data.get(t),b=t-t%step;
+if(!c||c.t!==b){c={t:b,o,h,l,c:cl};out.push(c)}else{c.h=Math.max(c.h,h);c.l=Math.min(c.l,l);c.c=cl}}
+if(out.length&&out.at(-1).t+step>last+base)out.pop();return out}
+function features(c){let e9=c[0].c,e21=c[0].c,g=0,l=0;return c.map((k,i)=>{e9+=(k.c-e9)*.2;e21+=(k.c-e21)/11;const d=i?k.c-c[i-1].c:0;g+=(Math.max(d,0)-g)/14;l+=(Math.max(-d,0)-l)/14;
+const col=x=>x&&x.c>x.o?'G':x&&x.c<x.o?'R':'D',rsi=100*g/(g+l||1),w=c.slice(Math.max(0,i-19),i+1),m=w.reduce((s,x)=>s+x.c,0)/w.length,sd=Math.sqrt(w.reduce((s,x)=>s+(x.c-m)**2,0)/w.length);
+return{p3:col(c[i-2])+col(c[i-1])+col(k),p1:col(k),trend:e9>e21?'up':'down',rsi:rsi<30?'low':rsi>70?'high':'mid',bb:k.c<m-2*sd?'below':k.c>m+2*sd?'above':'in',body:Math.abs(k.c-k.o)>.6*(k.h-k.l)?'strong':'weak'}})}
+// Hand rules plus rules the app builds itself from feature combinations.
+const HAND={'Trend follow':f=>f.trend,'RSI reversal':f=>f.rsi==='low'?'up':f.rsi==='high'?'down':0,'Bollinger bounce':f=>f.bb==='below'?'up':f.bb==='above'?'down':0,'Last candle ulta':f=>f.p1==='G'?'down':f.p1==='R'?'up':0};
+const COMBOS=[['p3'],['p3','trend'],['p3','rsi'],['p1','trend','body'],['rsi','bb','trend'],['p3','trend','body']];
+const key=(f,k)=>k.map(x=>f[x]).join('|');
+function learn(c,F){const n=c.length-1,a=Math.floor(n*.6),b=Math.floor(n*.8),Y=i=>c[i+1].c>c[i+1].o?'up':c[i+1].c<c[i+1].o?'down':0;
+const rules=Object.entries(HAND).map(([name,fn])=>({name,fn}));
+for(const k of COMBOS){const m={};for(let i=20;i<a;i++){const y=Y(i);if(y)(m[key(F[i],k)]??={up:0,down:0})[y]++}
+rules.push({name:'Self-made: '+k.join('+'),fn:f=>{const v=m[key(f,k)];if(!v||v.up+v.down<15)return 0;const p=v.up/(v.up+v.down);return p>.57?'up':p<.43?'down':0}})}
+const score=(r,from,to)=>{let w=0,t=0;for(let i=from;i<to;i++){const s=r.fn(F[i]),y=Y(i);if(s&&y){t++;w+=s===y}}return{t,w,p:t?100*w/t:0}};
+rules.forEach(r=>{r.val=score(r,a,b);r.test=score(r,b,n)});
+// Pick on the validation part, judge on the untouched test part.
+rules.sort((x,y)=>(y.val.t>=30?y.val.p:0)-(x.val.t>=30?x.val.p:0));return rules}
+function low(w,n){if(!n)return 0;const p=w/n,z=1.64;return 100*(p+z*z/2/n-z*Math.sqrt(p*(1-p)/n+z*z/4/n/n))/(1+z*z/n)}
+function stats(){const d=log.filter(x=>x.res),w=d.filter(x=>x.res==='WIN').length;const why={};d.filter(x=>x.res==='LOSS').forEach(x=>why[x.why]=(why[x.why]||0)+1);
+$('acc').textContent=d.length?`${w}/${d.length} sahi (${(100*w/d.length).toFixed(1)}%), 85% payout par ${BE}% se upar chahiye. Loss ki wajah: ${Object.entries(why).map(e=>e.join(' ')).join(', ')||'-'}`:'Abhi koi result nahi.';
+$('log').innerHTML='<tr><th>Time<th>Pair<th>TF<th>Signal<th>Result<th>Wajah</tr>'+log.slice(-25).reverse().map(x=>`<tr><td>${new Date(x.t*1000).toLocaleTimeString()}<td>${x.s}<td>${x.tf}s<td>${x.sig}<td>${x.res||'...'}<td>${x.why||''}</tr>`).join('')}
+function settle(c,s,tf){for(const x of log){if(x.res||x.s!==s||x.tf!==tf)continue;const k=c.find(k=>k.t===x.t);
+if(!k){if(c.length&&x.t<c[0].t)x.res='SKIP';continue}
+x.res=k.c===k.o?'TIE':(k.c>k.o)===(x.sig==='CALL')?'WIN':'LOSS';
+if(x.res==='LOSS')x.why=Math.abs(k.c-k.o)<.3*x.range?'bahut chhota move':(x.trend==='up')!==(x.sig==='CALL')?'trend ke khilaf':x.body==='strong'?'strong candle ke baad palta':'sideways/noise'}save()}
+// Learn from own mistakes: stop a rule in a context where it keeps losing.
+const blocked=(name,ctx)=>{const d=log.filter(x=>x.rule===name&&x.ctx===ctx&&(x.res==='WIN'||x.res==='LOSS'));return d.length>=10&&d.filter(x=>x.res==='WIN').length/d.length<.5};
+async function start(){const id=++run,s=$('sym').value,tf=+$('tf').value,iv=tf<60?'1s':'1m',ms=tf<60?1e6:6e7;data=new Map;lastBar=0;learnedAt=0;$('sig').textContent='...';$('info').textContent='History load ho rahi hai...';
+try{const now=Date.now(),pages=await Promise.all([...Array(tf<60?15:5)].map((_,i)=>klines(s,iv,now-i*ms)));if(id!==run)return;pages.forEach(add)}catch(e){$('info').textContent='Real data nahi mila: '+e.message;return}
+while(id===run){try{add(await klines(s,iv));const c=candles(tf),bar=c.at(-1);
+if(id===run&&bar&&bar.t!==lastBar){lastBar=bar.t;settle(c,s,tf);const F=features(c);
+if(Date.now()-learnedAt>3e5){best=learn(c,F);learnedAt=Date.now();$('st').innerHTML='<tr><th>Rule<th>Chunne wala hissa<th>Naya test</tr>'+best.map(r=>`<tr><td>${r.name}<td>${r.val.p.toFixed(1)}% (${r.val.t})<td>${r.test.p.toFixed(1)}% (${r.test.t})</tr>`).join('')}
+const f=F.at(-1),ctx=f.trend+f.rsi+f.body,r=best.find(r=>r.val.t>=30&&r.val.p>BE&&r.test.t>=30&&r.test.p>BE&&r.fn(f)&&!blocked(r.name,ctx)),late=Date.now()/1000-(bar.t+tf)>tf*.4;
+let sig='WAIT',note='Is waqt koi rule dono test mein 54% se upar nahi.';
+if(r&&!late){sig=r.fn(f)==='up'?'CALL':'PUT';const proven=low(r.test.w,r.test.t)>BE;note=`${r.name}. Test ${r.test.p.toFixed(1)}% (${r.test.t}). ${proven?'Test mein mazboot.':'Kamzor saboot: tukka bhi ho sakta hai.'}`;
+log.push({t:bar.t+tf,s,tf,sig,rule:r.name,ctx,trend:f.trend,body:f.body,range:bar.h-bar.l});save()}
+$('sig').textContent=sig;$('sig').style.color=sig==='CALL'?'#10b981':sig==='PUT'?'#f43f5e':'#f59e0b';$('info').textContent=`${s} ${tf}s, agli candle. ${note}`;stats()}}catch(e){$('info').textContent='Data ruk gaya: '+e.message;$('sig').textContent='WAIT'}
+await new Promise(r=>setTimeout(r,1000))}}
+$('go').onclick=start;$('clr').onclick=()=>{log=[];save();stats()};stats();
+</script></body></html>
