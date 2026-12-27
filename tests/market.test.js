@@ -1,0 +1,22 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const svc0 = require('../src/market/marketService.js');
+
+test('one invalid pair does not blank the other pairs in the watchlist', async () => {
+  const svc = svc0;
+  const real = global.fetch;
+  global.fetch = async (url) => {
+    const list = JSON.parse(decodeURIComponent(new URL(url).searchParams.get('symbols')));
+    if (list.includes('DOGEUSDT')) return { ok: false, status: 400, json: async () => ({ code: -1121 }) };
+    return { ok: true, json: async () => list.map((s) => ({ symbol: s, lastPrice: '2.5', priceChangePercent: '1.234' })) };
+  };
+  try {
+    await svc.refreshLiveTickers();
+    assert.ok(svc.tickerCache.get('BTCUSDT') && svc.tickerCache.get('BTCUSDT').price === 2.5);
+    assert.ok(svc.tickerCache.get('ETHUSDT'));
+  } finally { global.fetch = real; }
+});
+test('every listed pair can be looked up (no silent BTC fallback)', () => {
+  const { ASSETS, getAsset } = require('../src/config/assets.js');
+  for (const a of ASSETS) assert.strictEqual(getAsset(a.symbol) && getAsset(a.symbol).symbol, a.symbol);
+});

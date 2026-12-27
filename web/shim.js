@@ -4,6 +4,9 @@ const market = require('../src/market/marketService');
 const KEY = 'qx-history';
 try { market.signalHistory = JSON.parse(localStorage.getItem(KEY)) || []; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(market.signalHistory)); } catch {} };
+// Same watchlist refresh the Node server runs, so GitHub Pages gets every pair too.
+market.refreshLiveTickers();
+setInterval(() => market.refreshLiveTickers(), 5000);
 const realFetch = window.fetch.bind(window);
 
 function call(url, init, onStart, onWrite, onEnd) {

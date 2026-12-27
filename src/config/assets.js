@@ -190,7 +190,6 @@ const ASSETS = [
   }
 ];
 
-const ASSET_MAP = new Map(ASSETS.map((a) => [a.symbol, a]));
 
 const TIMEFRAMES = Object.fromEntries(
   [['5s', 5], ['10s', 10], ['15s', 15], ['30s', 30], ['1m', 60], ['2m', 120], ['5m', 300], ['15m', 900]].map(([label, seconds]) =>
@@ -255,6 +254,9 @@ for (const c of 'DOGE ADA TRX LINK AVAX DOT LTC BCH SHIB UNI ATOM XLM NEAR APT A
 
 // Only Binance crypto has a real feed here: drop simulated pairs and sub-minute frames.
 for (let i = ASSETS.length - 1; i >= 0; i--) if (ASSETS[i].feedType !== 'crypto') ASSETS.splice(i, 1);
+
+// Built after every asset is in the list, so no pair is missing from lookups.
+const ASSET_MAP = new Map(ASSETS.map((a) => [a.symbol, a]));
 
 module.exports = {
   ASSETS,

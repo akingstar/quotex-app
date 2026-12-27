@@ -285,33 +285,51 @@ class MarketService {
    */
   async refreshLiveTickers() {
     if (MARKET_MODE === 'sim') return;
-    const cryptoSymbols = ASSETS.filter((a) => a.feedType === 'crypto').map((a) => a.binanceSymbol);
+    const symbols = ASSETS.filter((a) => a.feedType === 'crypto').map((a) => a.binanceSymbol);
+    // Chunks of 8: one bad pair can no longer blank the whole watchlist.
+    const chunks = [];
+    for (let i = 0; i < symbols.length; i += 8) chunks.push(symbols.slice(i, i + 8));
+    const lists = await Promise.all(chunks.map(async (c) => {
+      try {
+        return [await this.fetchTickerChunk(c)];
+      } catch {
+        // Retry each pair alone so only the bad pair is lost.
+        return Promise.all(c.map((s) => this.fetchTickerChunk([s]).catch(() => null)));
+      }
+    }));
+    this.applyTickers(lists.flat());
+  }
+
+  async fetchTickerChunk(symbols) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     try {
-      const url = `https://api.binance.com/api/v3/ticker/24hr?symbols=${encodeURIComponent(
-        JSON.stringify(cryptoSymbols)
-      )}`;
+      const q = encodeURIComponent(JSON.stringify(symbols));
+      const url = `https://api.binance.com/api/v3/ticker/24hr?symbols=${q}`;
       const res = await fetch(url, { signal: controller.signal }).catch(() =>
         fetch(url.replace('api.binance.com', 'data-api.binance.vision'), { signal: AbortSignal.timeout(5000) })
       );
-      if (!res.ok) return;
+      if (!res.ok) throw new Error('ticker ' + res.status);
       const items = await res.json();
-      if (!Array.isArray(items)) return;
+      if (!Array.isArray(items)) throw new Error('ticker shape');
+      return items;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
+  applyTickers(lists) {
+    for (const items of lists) {
+      if (!Array.isArray(items)) continue;
       for (const item of items) {
         const asset = getAsset(item.symbol);
-        if (!asset) continue;
+        if (!asset || !(Number(item.lastPrice) > 0)) continue;
         this.tickerCache.set(asset.symbol, {
           price: Number(item.lastPrice),
           changePct: Number(Number(item.priceChangePercent).toFixed(2)),
           source: 'LIVE_BINANCE'
         });
       }
-    } catch {
-      // Silent fallback: simulated watchlist quotes remain active
-    } finally {
-      clearTimeout(timer);
     }
   }
 

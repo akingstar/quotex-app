@@ -199,7 +199,6 @@ var process={env:{},uptime:function(){return 0}};
           feedType: "otc"
         }
       ];
-      var ASSET_MAP = new Map(ASSETS.map((a) => [a.symbol, a]));
       var TIMEFRAMES = Object.fromEntries(
         [["5s", 5], ["10s", 10], ["15s", 15], ["30s", 30], ["1m", 60], ["2m", 120], ["5m", 300], ["15m", 900]].map(([label, seconds]) => [label, { label, seconds, binanceInterval: label }])
       );
@@ -254,6 +253,7 @@ var process={env:{},uptime:function(){return 0}};
         ASSETS.push({ symbol, name: c + " / USDT", category: "Crypto", payout: 85, basePrice: 1, volatility: 2e-3, decimals, pipSize: 10 ** -decimals, binanceSymbol: symbol, feedType: "crypto" });
       }
       for (let i = ASSETS.length - 1; i >= 0; i--) if (ASSETS[i].feedType !== "crypto") ASSETS.splice(i, 1);
+      var ASSET_MAP = new Map(ASSETS.map((a) => [a.symbol, a]));
       module.exports = {
         ASSETS,
         TIMEFRAMES,
@@ -634,31 +634,47 @@ var process={env:{},uptime:function(){return 0}};
          */
         async refreshLiveTickers() {
           if (MARKET_MODE === "sim") return;
-          const cryptoSymbols = ASSETS.filter((a) => a.feedType === "crypto").map((a) => a.binanceSymbol);
+          const symbols = ASSETS.filter((a) => a.feedType === "crypto").map((a) => a.binanceSymbol);
+          const chunks = [];
+          for (let i = 0; i < symbols.length; i += 8) chunks.push(symbols.slice(i, i + 8));
+          const lists = await Promise.all(chunks.map(async (c) => {
+            try {
+              return [await this.fetchTickerChunk(c)];
+            } catch {
+              return Promise.all(c.map((s) => this.fetchTickerChunk([s]).catch(() => null)));
+            }
+          }));
+          this.applyTickers(lists.flat());
+        }
+        async fetchTickerChunk(symbols) {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 5e3);
           try {
-            const url = `https://api.binance.com/api/v3/ticker/24hr?symbols=${encodeURIComponent(
-              JSON.stringify(cryptoSymbols)
-            )}`;
+            const q = encodeURIComponent(JSON.stringify(symbols));
+            const url = `https://api.binance.com/api/v3/ticker/24hr?symbols=${q}`;
             const res = await fetch(url, { signal: controller.signal }).catch(
               () => fetch(url.replace("api.binance.com", "data-api.binance.vision"), { signal: AbortSignal.timeout(5e3) })
             );
-            if (!res.ok) return;
+            if (!res.ok) throw new Error("ticker " + res.status);
             const items = await res.json();
-            if (!Array.isArray(items)) return;
+            if (!Array.isArray(items)) throw new Error("ticker shape");
+            return items;
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+        applyTickers(lists) {
+          for (const items of lists) {
+            if (!Array.isArray(items)) continue;
             for (const item of items) {
               const asset = getAsset(item.symbol);
-              if (!asset) continue;
+              if (!asset || !(Number(item.lastPrice) > 0)) continue;
               this.tickerCache.set(asset.symbol, {
                 price: Number(item.lastPrice),
                 changePct: Number(Number(item.priceChangePercent).toFixed(2)),
                 source: "LIVE_BINANCE"
               });
             }
-          } catch {
-          } finally {
-            clearTimeout(timer);
           }
         }
         recordSignal(entry) {
@@ -2151,6 +2167,8 @@ data: ${JSON.stringify(data)}
     } catch {
     }
   };
+  market.refreshLiveTickers();
+  setInterval(() => market.refreshLiveTickers(), 5e3);
   var realFetch = window.fetch.bind(window);
   function call(url, init, onStart, onWrite, onEnd) {
     const on = {};
