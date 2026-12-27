@@ -10,6 +10,12 @@ const PAIRS = 'BTC ETH SOL BNB XRP DOGE ADA TRX LINK AVAX'.split(' ').map((c) =>
 const BE = 10000 / 185, DUR = 60, cache = {};
 let log = [];
 try { log = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+// Change scripts/config.json: days = history to study (1-30), minBacktest = only rules above this %.
+let cfg = {};
+try { cfg = require('./config.json'); } catch {}
+const DAYS = Math.min(30, Math.max(1, Number(cfg.days) || 7));
+const MIN = Math.max(BE, Number(cfg.minBacktest) || 0);
+const KEEP = DAYS * 1440;
 const save = () => fs.writeFileSync(FILE, JSON.stringify(log.slice(-5000)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const get = async (u) => {
@@ -20,12 +26,21 @@ const get = async (u) => {
 
 async function candles(s) {
   const old = cache[s] || [];
-  const pages = old.length
-    ? [await get(`klines?symbol=${s}&interval=1m&limit=10`)]
-    : await Promise.all([0, 1, 2].map((i) => get(`klines?symbol=${s}&interval=1m&limit=1000&endTime=${Date.now() - i * 6e7}`)));
+  let pages;
+  if (old.length) pages = [await get(`klines?symbol=${s}&interval=1m&limit=10`)];
+  else {
+    pages = [];
+    let end = Date.now();
+    for (let left = KEEP; left > 0; left -= 1000) {
+      const page = await get(`klines?symbol=${s}&interval=1m&limit=1000&endTime=${end}`);
+      if (!page.length) break;
+      pages.push(page);
+      end = page[0][0] - 1;
+    }
+  }
   const m = new Map(old.map((k) => [k.t, k]));
   for (const k of pages.flat()) if (k[6] < Date.now()) m.set(k[0] / 1000, { t: k[0] / 1000, o: +k[1], h: +k[2], l: +k[3], c: +k[4] });
-  return (cache[s] = [...m.values()].sort((a, b) => a.t - b.t).slice(-3000));
+  return (cache[s] = [...m.values()].sort((a, b) => a.t - b.t).slice(-KEEP));
 }
 
 async function settle() {
@@ -51,7 +66,7 @@ async function scan(bar) {
       const c = await candles(s);
       if (c.length < 500 || c[c.length - 1].t !== bar - DUR) continue;
       const F = features(c), f = F[F.length - 1], regime = f.adx + '/' + f.trend;
-      const r = learn(c, F).find((r) => r.good >= 3 && r.val.t >= 30 && r.val.p > BE && r.test.t >= 50 && r.test.p > BE && r.fn(f) && !P.isOff(off, r.name, DUR, regime));
+      const r = learn(c, F).find((r) => r.good >= 3 && r.val.t >= 30 && r.val.p > MIN && r.test.t >= 50 && r.test.p > MIN && r.fn(f) && !P.isOff(off, r.name, DUR, regime));
       if (r) found.push({ s, sig: r.fn(f) === 'up' ? 'CALL' : 'PUT', rule: r.name, regime, raw: r.test.p, score: P.strictLow(r.test.w, r.test.t) });
     } catch (e) { console.log(s, e.message); }
   }
@@ -66,6 +81,7 @@ async function scan(bar) {
 
 (async () => {
   const end = Date.now() + Number(process.env.BOT_MINUTES || 20) * 60000;
+  console.log('history days', DAYS, 'min backtest %', MIN.toFixed(1));
   await get('time'); // fail the run visibly if Binance cannot be reached
   for (const s of PAIRS) await candles(s).catch((e) => console.log(s, e.message));
   while (Date.now() < end) {
