@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Auto bot</title>
+<style>body{font-family:system-ui;background:#0b0718;color:#f1f5f9;margin:auto;max-width:720px;padding:12px}.c{background:#1d1539;border-radius:12px;padding:12px;margin:10px 0;overflow-x:auto}td,th{padding:4px 8px;text-align:left;font-size:13px}a{color:#22d3ee}</style></head><body>
+<h2>Auto bot (paper, 1m, crypto)</h2><a href="./">Main app</a><div id="a" class="c">Load ho raha hai...</div><div id="l" class="c"></div><div class="c"><table id="t"></table></div>
+<script src="js/paper.js"></script><script>
+const $=i=>document.getElementById(i);
+fetch('data/bot.json?'+Date.now()).then(r=>r.json()).then(log=>{const s=stats(log,85),be=10000/185;
+$('a').textContent=log.length?`WIN ${s.w}, LOSS ${s.l}, win ${s.rate==null?'-':s.rate.toFixed(1)}% (break-even ${be.toFixed(1)}%). Aakhri signal: ${new Date(Math.max(...log.map(x=>x.at))).toLocaleString()}`:'Abhi koi record nahi.';
+$('l').textContent='Band kiye rules: '+(lessons(log,be).map(o=>`${o.rule} (${o.regime}) ${o.w}/${o.n}`).join(', ')||'abhi koi nahi');
+$('t').innerHTML='<tr><th>Time<th>Pair<th>Signal<th>Result</tr>'+log.slice(-30).reverse().map(x=>`<tr><td>${new Date(x.at).toLocaleTimeString()}<td>${x.s}<td>${x.sig}<td>${x.res||'...'}</tr>`).join('')}).catch(()=>$('a').textContent='Record file nahi mili.');
+</script></body></html>
