@@ -33,7 +33,11 @@ class CandlestickChart {
 
     this._bindEvents();
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    let lastW = 0;
+    window.addEventListener('resize', () => {
+      const w = this.canvas.parentElement.getBoundingClientRect().width;
+      if (Math.abs(w - lastW) > 1) { lastW = w; this.resize(); }
+    });
   }
 
   resize() {

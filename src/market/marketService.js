@@ -263,6 +263,8 @@ class MarketService {
         const last = session.candles[session.candles.length - 1];
         const prev = session.candles[Math.max(0, session.candles.length - 60)];
         const changePct = prev.close ? ((last.close - prev.close) / prev.close) * 100 : 0;
+        // Only a real Binance price is shown. Simulated values are never shown as market prices.
+        if (session.source !== 'LIVE_BINANCE') return { ...asset, price: 1, changePct: 0, source: 'NO_LIVE_PRICE' };
         return {
           ...asset,
           price: last.close,

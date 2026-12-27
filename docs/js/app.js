@@ -91,8 +91,22 @@
 
     if (filtered.length === 0) {
       container.innerHTML = '<div class="empty-state">No matching pairs.</div>';
+      state.watchKey = '';
       return;
     }
+
+    // Same pairs in the same order: only update the price text, so nothing flickers.
+    const key = filtered.map((a) => a.symbol).join(',') + '|' + state.selectedAsset;
+    if (key === state.watchKey && container.children.length === filtered.length) {
+      filtered.forEach((a, i) => {
+        const el = container.children[i];
+        const pr = el.querySelector('.watch-price');
+        const txt = a.price === 1 ? '…' : fmtPrice(a.price, a.decimals);
+        if (pr && pr.textContent !== txt) pr.textContent = txt;
+      });
+      return;
+    }
+    state.watchKey = key;
 
     container.innerHTML = filtered
       .map((a) => {

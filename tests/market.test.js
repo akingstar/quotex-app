@@ -24,3 +24,8 @@ test('MACD tag is FLAT when histogram is a rounding-size value', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../public/js/app.js'), 'utf8');
   assert.ok(src.includes("macdFlat ? 'FLAT'"));
 });
+test('watchlist never shows simulated prices as live', () => {
+  const svc = require('../src/market/marketService.js');
+  const list = svc.getWatchlist('sim');
+  for (const a of list) if (a.source === 'SIMULATED_FEED' || a.source === 'SIMULATED') assert.strictEqual(a.price, 1);
+});

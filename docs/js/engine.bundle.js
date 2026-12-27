@@ -614,6 +614,7 @@ var process={env:{},uptime:function(){return 0}};
               const last = session.candles[session.candles.length - 1];
               const prev = session.candles[Math.max(0, session.candles.length - 60)];
               const changePct = prev.close ? (last.close - prev.close) / prev.close * 100 : 0;
+              if (session.source !== "LIVE_BINANCE") return { ...asset, price: 1, changePct: 0, source: "NO_LIVE_PRICE" };
               return {
                 ...asset,
                 price: last.close,
