@@ -399,12 +399,14 @@ var process={env:{},uptime:function(){return 0}};
          */
         async fetchBinanceCandles(binanceSymbol, interval = "1m", limit = 200) {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 2400);
+          const timer = setTimeout(() => controller.abort(), 5e3);
           try {
             const url = `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(
               binanceSymbol
             )}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
-            const res = await fetch(url, { signal: controller.signal });
+            const res = await fetch(url, { signal: controller.signal }).catch(
+              () => fetch(url.replace("api.binance.com", "data-api.binance.vision"), { signal: AbortSignal.timeout(5e3) })
+            );
             if (!res.ok) return null;
             const raw = await res.json();
             if (!Array.isArray(raw) || raw.length < 30) return null;
@@ -427,12 +429,14 @@ var process={env:{},uptime:function(){return 0}};
          */
         async fetchLiveFxSpot(base, quote) {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 2200);
+          const timer = setTimeout(() => controller.abort(), 5e3);
           try {
             const url = `https://api.frankfurter.app/latest?from=${encodeURIComponent(
               base
             )}&to=${encodeURIComponent(quote)}`;
-            const res = await fetch(url, { signal: controller.signal });
+            const res = await fetch(url, { signal: controller.signal }).catch(
+              () => fetch(url.replace("api.binance.com", "data-api.binance.vision"), { signal: AbortSignal.timeout(5e3) })
+            );
             if (!res.ok) return null;
             const data = await res.json();
             const rate = data?.rates?.[quote];
@@ -450,7 +454,7 @@ var process={env:{},uptime:function(){return 0}};
           const key = this.getSessionKey(asset.symbol, tf.label, mode);
           const existing = this.sessions.get(key);
           if (existing) {
-            if (asset.feedType === "crypto" && mode !== "sim" && Date.now() - existing.lastLiveFetch > 15e3) {
+            if (asset.feedType === "crypto" && mode !== "sim" && Date.now() - existing.lastLiveFetch > 5e3) {
               const fresh = await this.fetchBinanceCandles(
                 asset.binanceSymbol,
                 tf.binanceInterval,
@@ -591,12 +595,14 @@ var process={env:{},uptime:function(){return 0}};
           if (MARKET_MODE === "sim") return;
           const cryptoSymbols = ASSETS.filter((a) => a.feedType === "crypto").map((a) => a.binanceSymbol);
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 2200);
+          const timer = setTimeout(() => controller.abort(), 5e3);
           try {
             const url = `https://api.binance.com/api/v3/ticker/24hr?symbols=${encodeURIComponent(
               JSON.stringify(cryptoSymbols)
             )}`;
-            const res = await fetch(url, { signal: controller.signal });
+            const res = await fetch(url, { signal: controller.signal }).catch(
+              () => fetch(url.replace("api.binance.com", "data-api.binance.vision"), { signal: AbortSignal.timeout(5e3) })
+            );
             if (!res.ok) return;
             const items = await res.json();
             if (!Array.isArray(items)) return;
@@ -2094,6 +2100,18 @@ data: ${JSON.stringify(data)}
 
   // web/shim.js
   var { handleApiRequest } = require_api();
+  var market = require_marketService();
+  var KEY = "qx-history";
+  try {
+    market.signalHistory = JSON.parse(localStorage.getItem(KEY)) || [];
+  } catch {
+  }
+  var save = () => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(market.signalHistory));
+    } catch {
+    }
+  };
   var realFetch = window.fetch.bind(window);
   function call(url, init, onStart, onWrite, onEnd) {
     const on = {};
@@ -2137,7 +2155,10 @@ data: ${JSON.stringify(data)}
       },
       () => {
       },
-      (status, body) => resolve(new Response(body || null, { status }))
+      (status, body) => {
+        save();
+        resolve(new Response(body || null, { status }));
+      }
     ));
   };
   window.EventSource = class {

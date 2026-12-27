@@ -1,5 +1,9 @@
 // Runs the server's API routes inside the browser, for GitHub Pages.
 const { handleApiRequest } = require('../src/routes/api');
+const market = require('../src/market/marketService');
+const KEY = 'qx-history';
+try { market.signalHistory = JSON.parse(localStorage.getItem(KEY)) || []; } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(market.signalHistory)); } catch {} };
 const realFetch = window.fetch.bind(window);
 
 function call(url, init, onStart, onWrite, onEnd) {
@@ -20,7 +24,7 @@ function call(url, init, onStart, onWrite, onEnd) {
 window.fetch = (input, init = {}) => {
   if (typeof input !== 'string' || !input.startsWith('/api/')) return realFetch(input, init);
   return new Promise((resolve) => call(input, init, () => {}, () => {},
-    (status, body) => resolve(new Response(body || null, { status }))));
+    (status, body) => { save(); resolve(new Response(body || null, { status })); }));
 };
 
 window.EventSource = class {

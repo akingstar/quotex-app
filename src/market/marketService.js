@@ -23,12 +23,14 @@ class MarketService {
    */
   async fetchBinanceCandles(binanceSymbol, interval = '1m', limit = 200) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2400);
+    const timer = setTimeout(() => controller.abort(), 5000);
     try {
       const url = `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(
         binanceSymbol
       )}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(url, { signal: controller.signal }).catch(() =>
+        fetch(url.replace('api.binance.com', 'data-api.binance.vision'), { signal: AbortSignal.timeout(5000) })
+      );
       if (!res.ok) return null;
       const raw = await res.json();
       if (!Array.isArray(raw) || raw.length < 30) return null;
@@ -53,12 +55,14 @@ class MarketService {
    */
   async fetchLiveFxSpot(base, quote) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2200);
+    const timer = setTimeout(() => controller.abort(), 5000);
     try {
       const url = `https://api.frankfurter.app/latest?from=${encodeURIComponent(
         base
       )}&to=${encodeURIComponent(quote)}`;
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(url, { signal: controller.signal }).catch(() =>
+        fetch(url.replace('api.binance.com', 'data-api.binance.vision'), { signal: AbortSignal.timeout(5000) })
+      );
       if (!res.ok) return null;
       const data = await res.json();
       const rate = data?.rates?.[quote];
@@ -82,7 +86,7 @@ class MarketService {
       if (
         asset.feedType === 'crypto' &&
         mode !== 'sim' &&
-        Date.now() - existing.lastLiveFetch > 15000
+        Date.now() - existing.lastLiveFetch > 5000
       ) {
         const fresh = await this.fetchBinanceCandles(
           asset.binanceSymbol,
@@ -242,12 +246,14 @@ class MarketService {
     if (MARKET_MODE === 'sim') return;
     const cryptoSymbols = ASSETS.filter((a) => a.feedType === 'crypto').map((a) => a.binanceSymbol);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2200);
+    const timer = setTimeout(() => controller.abort(), 5000);
     try {
       const url = `https://api.binance.com/api/v3/ticker/24hr?symbols=${encodeURIComponent(
         JSON.stringify(cryptoSymbols)
       )}`;
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(url, { signal: controller.signal }).catch(() =>
+        fetch(url.replace('api.binance.com', 'data-api.binance.vision'), { signal: AbortSignal.timeout(5000) })
+      );
       if (!res.ok) return;
       const items = await res.json();
       if (!Array.isArray(items)) return;
