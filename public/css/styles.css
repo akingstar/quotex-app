@@ -1148,3 +1148,11 @@ button:hover { filter: brightness(1.12); }
   .workspace > * { min-width: 0; width: 100%; }
   table { display: block; overflow-x: auto; }
 }
+
+/* Purple theme */
+:root { --bg-root:#0b0718; --bg-panel:#150f2b; --bg-card:#1d1539; --bg-elevated:#2a1f52; --border:rgba(167,139,250,.22); --border-strong:rgba(167,139,250,.4); --accent:#a855f7; --cyan:#22d3ee; --green:#22d3a6; --red:#ff5c7a; }
+body { background: radial-gradient(900px 500px at 50% -100px,#3b1a6e,var(--bg-root)); }
+.tf-btn.active { background: linear-gradient(135deg,#a855f7,#22d3ee); color:#fff; }
+.guide { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:10px 14px; margin:8px 0; font-size:14px; line-height:1.6; }
+.guide summary { cursor:pointer; font-weight:700; }
+.guide .g { color:var(--green); } .guide .r { color:var(--red); }

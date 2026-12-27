@@ -192,13 +192,10 @@ const ASSETS = [
 
 const ASSET_MAP = new Map(ASSETS.map((a) => [a.symbol, a]));
 
-const TIMEFRAMES = {
-  '5s': { label: '5s', seconds: 5, binanceInterval: '1m' },
-  '15s': { label: '15s', seconds: 15, binanceInterval: '1m' },
-  '1m': { label: '1m', seconds: 60, binanceInterval: '1m' },
-  '5m': { label: '5m', seconds: 300, binanceInterval: '5m' },
-  '15m': { label: '15m', seconds: 900, binanceInterval: '15m' }
-};
+const TIMEFRAMES = Object.fromEntries(
+  [['5s', 5], ['10s', 10], ['15s', 15], ['1m', 60], ['2m', 120], ['5m', 300], ['15m', 900]].map(([label, seconds]) =>
+    [label, { label, seconds, binanceInterval: label }])
+);
 
 const STRATEGIES = {
   balanced: {
@@ -250,8 +247,6 @@ function getStrategy(id) {
 
 // Only Binance crypto has a real feed here: drop simulated pairs and sub-minute frames.
 for (let i = ASSETS.length - 1; i >= 0; i--) if (ASSETS[i].feedType !== 'crypto') ASSETS.splice(i, 1);
-delete TIMEFRAMES['5s'];
-delete TIMEFRAMES['15s'];
 
 module.exports = {
   ASSETS,

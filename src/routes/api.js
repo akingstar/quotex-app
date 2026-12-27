@@ -225,13 +225,7 @@ async function handleApiRequest(req, res) {
 
     const nowSec = Math.floor(Date.now() / 1000);
     const activeBarSec =
-      session.source === 'LIVE_BINANCE'
-        ? tf.binanceInterval === '15m'
-          ? 900
-          : tf.binanceInterval === '5m'
-          ? 300
-          : 60
-        : tf.seconds;
+      tf.seconds;
     const secondsRemaining = Math.max(1, activeBarSec - (nowSec % activeBarSec));
 
     sendJson(res, 200, {
@@ -427,13 +421,7 @@ async function handleApiRequest(req, res) {
 
         const nowSec = Math.floor(Date.now() / 1000);
         const activeBarSec =
-          session.source === 'LIVE_BINANCE'
-            ? tf.binanceInterval === '15m'
-              ? 900
-              : tf.binanceInterval === '5m'
-              ? 300
-              : 60
-            : tf.seconds;
+          tf.seconds;
         const secondsRemaining = Math.max(1, activeBarSec - (nowSec % activeBarSec));
 
         sendEvent('tick', {

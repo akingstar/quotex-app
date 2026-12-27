@@ -166,8 +166,8 @@ class CandlestickChart {
 
     // Background subtle gradient
     const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-    bgGrad.addColorStop(0, '#0b1120');
-    bgGrad.addColorStop(1, '#090e1a');
+    bgGrad.addColorStop(0, '#1a1036');
+    bgGrad.addColorStop(1, '#0f0a24');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
@@ -279,10 +279,10 @@ class CandlestickChart {
       const sup = this.overlays.support;
       const res = this.overlays.resistance;
       if (sup && sup >= minPrice && sup <= maxPrice) {
-        this._drawDashedLevel(priceToY(sup), '#10b981', `SUP ${sup.toFixed(this.decimals)}`, W - padRight);
+        this._drawDashedLevel(priceToY(sup), '#22d3a6', `SUP ${sup.toFixed(this.decimals)}`, W - padRight);
       }
       if (res && res >= minPrice && res <= maxPrice) {
-        this._drawDashedLevel(priceToY(res), '#f43f5e', `RES ${res.toFixed(this.decimals)}`, W - padRight);
+        this._drawDashedLevel(priceToY(res), '#ff5c7a', `RES ${res.toFixed(this.decimals)}`, W - padRight);
       }
     }
 
@@ -300,7 +300,7 @@ class CandlestickChart {
       const c = slice[i];
       const x = xAt(i);
       const isUp = c.close >= c.open;
-      const color = isUp ? '#10b981' : '#f43f5e';
+      const color = isUp ? '#22d3a6' : '#ff5c7a';
 
       const yHigh = priceToY(c.high);
       const yLow = priceToY(c.low);
@@ -328,7 +328,7 @@ class CandlestickChart {
           ctx.save();
           const isCall = marker.signal === 'CALL';
           const my = isCall ? yLow + 11 : yHigh - 11;
-          ctx.fillStyle = isCall ? '#10b981' : '#f43f5e';
+          ctx.fillStyle = isCall ? '#22d3a6' : '#ff5c7a';
           ctx.beginPath();
           if (isCall) {
             ctx.moveTo(x, my - 6);
@@ -365,7 +365,7 @@ class CandlestickChart {
     const latest = this.candles[this.candles.length - 1];
     if (latest) {
       const ly = Math.max(padTop, Math.min(padTop + priceH, priceToY(latest.close)));
-      const liveColor = latest.close >= latest.open ? '#10b981' : '#f43f5e';
+      const liveColor = latest.close >= latest.open ? '#22d3a6' : '#ff5c7a';
       ctx.save();
       ctx.setLineDash([4, 4]);
       ctx.strokeStyle = liveColor;
@@ -389,11 +389,11 @@ class CandlestickChart {
     ctx.fillStyle = '#64748b';
     ctx.font = '10px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    const labelEvery = Math.max(1, Math.floor(slice.length / 6));
+    const labelEvery = Math.max(1, Math.floor(slice.length / (W < 500 ? 3 : 6)));
     for (let i = 0; i < slice.length; i += labelEvery) {
       const x = xAt(i);
       const t = new Date(slice[i].time * 1000);
-      const lbl = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const lbl = t.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', ...(t.getSeconds() ? { second: '2-digit' } : {}) });
       ctx.fillText(lbl, x, H - 8);
     }
 
@@ -497,7 +497,7 @@ function drawEquityCurve(canvas, points) {
   }
 
   const ending = vals[vals.length - 1];
-  const strokeColor = ending >= 1000 ? '#10b981' : '#f43f5e';
+  const strokeColor = ending >= 1000 ? '#22d3a6' : '#ff5c7a';
 
   // Area fill
   ctx.beginPath();

@@ -21,19 +21,56 @@ class MarketService {
   /**
    * Attempt to fetch live Binance klines with a tight timeout so offline runs never stall.
    */
+  // 5s/10s/15s are built from real 1s klines, 2m from real 1m klines.
   async fetchBinanceCandles(binanceSymbol, interval = '1m', limit = 200) {
+    const agg = { '5s': ['1s', 5, 1], '10s': ['1s', 10, 1], '15s': ['1s', 15, 1], '2m': ['1m', 120, 60] }[interval];
+    if (!agg) return this.fetchKlines(binanceSymbol, interval, limit);
+    const [base, size, step] = agg;
+    const cache = ((this.baseCache ??= {})[binanceSymbol + base] ??= new Map());
+    const need = Math.min(12000, (limit * size) / step);
+    const latest = await this.fetchKlines(binanceSymbol, base, 1000);
+    if (!latest) return null;
+    if (cache.size && latest[0].time > Math.max(...cache.keys()) + step) cache.clear(); // gap: reload
+    latest.forEach((k) => cache.set(k.time, k));
+    let first = Math.min(...cache.keys());
+    while (cache.size < need) {
+      const older = await this.fetchKlines(binanceSymbol, base, 1000, first * 1000 - 1);
+      if (!older) break;
+      older.forEach((k) => cache.set(k.time, k));
+      first = older[0].time;
+    }
+    const keys = [...cache.keys()].sort((a, b) => a - b);
+    keys.slice(0, Math.max(0, keys.length - 13000)).forEach((t) => cache.delete(t));
+    const out = [];
+    for (const t of keys) {
+      const k = cache.get(t);
+      if (!k) continue;
+      const time = t - (t % size);
+      const c = out[out.length - 1];
+      if (!c || c.time !== time) out.push({ ...k, time });
+      else {
+        c.high = Math.max(c.high, k.high);
+        c.low = Math.min(c.low, k.low);
+        c.close = k.close;
+        c.volume += k.volume;
+      }
+    }
+    return out.slice(1).slice(-limit);
+  }
+
+  async fetchKlines(binanceSymbol, interval = '1m', limit = 200, endTime) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     try {
       const url = `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(
         binanceSymbol
-      )}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
+      )}&interval=${encodeURIComponent(interval)}&limit=${limit}${endTime ? `&endTime=${endTime}` : ''}`;
       const res = await fetch(url, { signal: controller.signal }).catch(() =>
         fetch(url.replace('api.binance.com', 'data-api.binance.vision'), { signal: AbortSignal.timeout(5000) })
       );
       if (!res.ok) return null;
       const raw = await res.json();
-      if (!Array.isArray(raw) || raw.length < 30) return null;
+      if (!Array.isArray(raw) || raw.length < 1) return null;
 
       return raw.map((k) => ({
         time: Math.floor(k[0] / 1000),
@@ -86,8 +123,9 @@ class MarketService {
       if (
         asset.feedType === 'crypto' &&
         mode !== 'sim' &&
-        Date.now() - existing.lastLiveFetch > 5000
+        Date.now() - existing.lastLiveFetch > (tf.seconds < 60 ? 1500 : 5000)
       ) {
+        existing.lastLiveFetch = Date.now();
         const fresh = await this.fetchBinanceCandles(
           asset.binanceSymbol,
           tf.binanceInterval,
@@ -161,10 +199,10 @@ class MarketService {
     // For live Binance crypto candles, keep the latest live close synced with ticker if newer
     if (session.source === 'LIVE_BINANCE') {
       const cachedTicker = this.tickerCache.get(asset.symbol);
-      if (cachedTicker && cachedTicker.price) {
+      if (cachedTicker && cachedTicker.price && tf.seconds >= 60) {
         const last = session.candles[session.candles.length - 1];
         const nowSec = Math.floor(Date.now() / 1000);
-        const intervalSec = tf.binanceInterval === '15m' ? 900 : tf.binanceInterval === '5m' ? 300 : 60;
+        const intervalSec = tf.seconds;
         const bucket = nowSec - (nowSec % intervalSec);
         if (last && bucket > last.time) {
           session.candles.push({
@@ -173,7 +211,7 @@ class MarketService {
             high: Math.max(last.close, cachedTicker.price),
             low: Math.min(last.close, cachedTicker.price),
             close: cachedTicker.price,
-            volume: Math.round(12 + Math.random() * 25)
+            volume: 0
           });
           if (session.candles.length > 500) session.candles.shift();
         } else if (last) {

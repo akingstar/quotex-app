@@ -200,13 +200,9 @@ var process={env:{},uptime:function(){return 0}};
         }
       ];
       var ASSET_MAP = new Map(ASSETS.map((a) => [a.symbol, a]));
-      var TIMEFRAMES = {
-        "5s": { label: "5s", seconds: 5, binanceInterval: "1m" },
-        "15s": { label: "15s", seconds: 15, binanceInterval: "1m" },
-        "1m": { label: "1m", seconds: 60, binanceInterval: "1m" },
-        "5m": { label: "5m", seconds: 300, binanceInterval: "5m" },
-        "15m": { label: "15m", seconds: 900, binanceInterval: "15m" }
-      };
+      var TIMEFRAMES = Object.fromEntries(
+        [["5s", 5], ["10s", 10], ["15s", 15], ["1m", 60], ["2m", 120], ["5m", 300], ["15m", 900]].map(([label, seconds]) => [label, { label, seconds, binanceInterval: label }])
+      );
       var STRATEGIES = {
         balanced: {
           id: "balanced",
@@ -252,8 +248,6 @@ var process={env:{},uptime:function(){return 0}};
         return STRATEGIES[id] || STRATEGIES.balanced;
       }
       for (let i = ASSETS.length - 1; i >= 0; i--) if (ASSETS[i].feedType !== "crypto") ASSETS.splice(i, 1);
-      delete TIMEFRAMES["5s"];
-      delete TIMEFRAMES["15s"];
       module.exports = {
         ASSETS,
         TIMEFRAMES,
@@ -400,19 +394,55 @@ var process={env:{},uptime:function(){return 0}};
         /**
          * Attempt to fetch live Binance klines with a tight timeout so offline runs never stall.
          */
+        // 5s/10s/15s are built from real 1s klines, 2m from real 1m klines.
         async fetchBinanceCandles(binanceSymbol, interval = "1m", limit = 200) {
+          const agg = { "5s": ["1s", 5, 1], "10s": ["1s", 10, 1], "15s": ["1s", 15, 1], "2m": ["1m", 120, 60] }[interval];
+          if (!agg) return this.fetchKlines(binanceSymbol, interval, limit);
+          const [base, size, step] = agg;
+          const cache = (this.baseCache ??= {})[binanceSymbol + base] ??= /* @__PURE__ */ new Map();
+          const need = Math.min(12e3, limit * size / step);
+          const latest = await this.fetchKlines(binanceSymbol, base, 1e3);
+          if (!latest) return null;
+          if (cache.size && latest[0].time > Math.max(...cache.keys()) + step) cache.clear();
+          latest.forEach((k) => cache.set(k.time, k));
+          let first = Math.min(...cache.keys());
+          while (cache.size < need) {
+            const older = await this.fetchKlines(binanceSymbol, base, 1e3, first * 1e3 - 1);
+            if (!older) break;
+            older.forEach((k) => cache.set(k.time, k));
+            first = older[0].time;
+          }
+          const keys = [...cache.keys()].sort((a, b) => a - b);
+          keys.slice(0, Math.max(0, keys.length - 13e3)).forEach((t) => cache.delete(t));
+          const out = [];
+          for (const t of keys) {
+            const k = cache.get(t);
+            if (!k) continue;
+            const time = t - t % size;
+            const c = out[out.length - 1];
+            if (!c || c.time !== time) out.push({ ...k, time });
+            else {
+              c.high = Math.max(c.high, k.high);
+              c.low = Math.min(c.low, k.low);
+              c.close = k.close;
+              c.volume += k.volume;
+            }
+          }
+          return out.slice(1).slice(-limit);
+        }
+        async fetchKlines(binanceSymbol, interval = "1m", limit = 200, endTime) {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 5e3);
           try {
             const url = `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(
               binanceSymbol
-            )}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
+            )}&interval=${encodeURIComponent(interval)}&limit=${limit}${endTime ? `&endTime=${endTime}` : ""}`;
             const res = await fetch(url, { signal: controller.signal }).catch(
               () => fetch(url.replace("api.binance.com", "data-api.binance.vision"), { signal: AbortSignal.timeout(5e3) })
             );
             if (!res.ok) return null;
             const raw = await res.json();
-            if (!Array.isArray(raw) || raw.length < 30) return null;
+            if (!Array.isArray(raw) || raw.length < 1) return null;
             return raw.map((k) => ({
               time: Math.floor(k[0] / 1e3),
               open: Number(k[1]),
@@ -457,7 +487,8 @@ var process={env:{},uptime:function(){return 0}};
           const key = this.getSessionKey(asset.symbol, tf.label, mode);
           const existing = this.sessions.get(key);
           if (existing) {
-            if (asset.feedType === "crypto" && mode !== "sim" && Date.now() - existing.lastLiveFetch > 5e3) {
+            if (asset.feedType === "crypto" && mode !== "sim" && Date.now() - existing.lastLiveFetch > (tf.seconds < 60 ? 1500 : 5e3)) {
+              existing.lastLiveFetch = Date.now();
               const fresh = await this.fetchBinanceCandles(
                 asset.binanceSymbol,
                 tf.binanceInterval,
@@ -524,10 +555,10 @@ var process={env:{},uptime:function(){return 0}};
           if (!session) return null;
           if (session.source === "LIVE_BINANCE") {
             const cachedTicker = this.tickerCache.get(asset.symbol);
-            if (cachedTicker && cachedTicker.price) {
+            if (cachedTicker && cachedTicker.price && tf.seconds >= 60) {
               const last = session.candles[session.candles.length - 1];
               const nowSec = Math.floor(Date.now() / 1e3);
-              const intervalSec = tf.binanceInterval === "15m" ? 900 : tf.binanceInterval === "5m" ? 300 : 60;
+              const intervalSec = tf.seconds;
               const bucket = nowSec - nowSec % intervalSec;
               if (last && bucket > last.time) {
                 session.candles.push({
@@ -536,7 +567,7 @@ var process={env:{},uptime:function(){return 0}};
                   high: Math.max(last.close, cachedTicker.price),
                   low: Math.min(last.close, cachedTicker.price),
                   close: cachedTicker.price,
-                  volume: Math.round(12 + Math.random() * 25)
+                  volume: 0
                 });
                 if (session.candles.length > 500) session.candles.shift();
               } else if (last) {
@@ -1879,7 +1910,7 @@ var process={env:{},uptime:function(){return 0}};
           const indicators = computeAllIndicators(candles);
           const prediction = gateByData(predictMarket(candles, { strategy: strategyId, decimals: asset.decimals }), session.source);
           const nowSec = Math.floor(Date.now() / 1e3);
-          const activeBarSec = session.source === "LIVE_BINANCE" ? tf.binanceInterval === "15m" ? 900 : tf.binanceInterval === "5m" ? 300 : 60 : tf.seconds;
+          const activeBarSec = tf.seconds;
           const secondsRemaining = Math.max(1, activeBarSec - nowSec % activeBarSec);
           sendJson(res, 200, {
             asset,
@@ -2054,7 +2085,7 @@ data: ${JSON.stringify(data)}
               const indicators = computeAllIndicators(candles);
               const prediction = gateByData(predictMarket(candles, { strategy: strategyId, decimals: asset.decimals }), session.source);
               const nowSec = Math.floor(Date.now() / 1e3);
-              const activeBarSec = session.source === "LIVE_BINANCE" ? tf.binanceInterval === "15m" ? 900 : tf.binanceInterval === "5m" ? 300 : 60 : tf.seconds;
+              const activeBarSec = tf.seconds;
               const secondsRemaining = Math.max(1, activeBarSec - nowSec % activeBarSec);
               sendEvent("tick", {
                 symbol: asset.symbol,
