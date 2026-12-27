@@ -76,7 +76,43 @@ class CandlestickChart {
     this.render();
   }
 
+  _bindTouch() {
+    // Phones: one finger drags, two fingers pinch to zoom.
+    const c = this.canvas;
+    c.style.touchAction = 'none';
+    let pinch = null, drag = null;
+    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    c.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        pinch = { d: dist(e.touches), v: this.visibleCount };
+        drag = null;
+      } else if (e.touches.length === 1) {
+        drag = { x: e.touches[0].clientX, o: this.offsetFromEnd };
+      }
+    }, { passive: true });
+    c.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (pinch && e.touches.length === 2) {
+        const ratio = pinch.d / Math.max(1, dist(e.touches));
+        this.visibleCount = Math.round(Math.max(24, Math.min(160, pinch.v * ratio)));
+        this.render();
+      } else if (drag && e.touches.length === 1 && this.candles.length) {
+        const plotW = this.width - 74;
+        const step = plotW / Math.max(this.visibleCount, 1);
+        const moved = Math.round((e.touches[0].clientX - drag.x) / step);
+        const maxOffset = Math.max(0, this.candles.length - this.visibleCount);
+        this.offsetFromEnd = Math.max(0, Math.min(maxOffset, drag.o + moved));
+        this.render();
+      }
+    }, { passive: false });
+    c.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) pinch = null;
+      if (e.touches.length === 0) drag = null;
+    });
+  }
+
   _bindEvents() {
+    this._bindTouch();
     this.canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       const delta = e.deltaY > 0 ? 8 : -8;

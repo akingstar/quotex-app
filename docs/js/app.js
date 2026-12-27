@@ -817,6 +817,8 @@
     $('toggleSR').addEventListener('change', (e) => state.chart?.setOverlay('showSR', e.target.checked));
     $('toggleMarkers').addEventListener('change', (e) => state.chart?.setOverlay('showMarkers', e.target.checked));
     $('resetZoomBtn').addEventListener('click', () => state.chart?.resetView());
+    $('zoomInBtn')?.addEventListener('click', () => { const c = state.chart; if (c) { c.visibleCount = Math.max(24, c.visibleCount - 12); c.render(); } });
+    $('zoomOutBtn')?.addEventListener('click', () => { const c = state.chart; if (c) { c.visibleCount = Math.min(160, c.visibleCount + 12); c.render(); } });
 
     // Bottom workspace tabs
     document.querySelectorAll('.tab-btn').forEach((btn) => {
