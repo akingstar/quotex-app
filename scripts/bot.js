@@ -66,14 +66,18 @@ async function scan(bar) {
       const c = await candles(s);
       if (c.length < 500 || c[c.length - 1].t !== bar - DUR) continue;
       const F = features(c), f = F[F.length - 1], regime = f.adx + '/' + f.trend;
-      const r = learn(c, F).find((r) => r.good >= 3 && r.val.t >= 30 && r.val.p > MIN && r.test.t >= 50 && r.test.p > MIN && r.fn(f) && !P.isOff(off, r.name, DUR, regime));
-      if (r) found.push({ s, sig: r.fn(f) === 'up' ? 'CALL' : 'PUT', rule: r.name, regime, raw: r.test.p, score: P.strictLow(r.test.w, r.test.t) });
+      // Rule is chosen ONLY on the validation window and must also win in >=3 of 4 rolling
+      // walk-forward windows. The test window is not used for selection (no peeking).
+      // Lower bound uses z=2.9 because many rules x pairs are compared at once.
+      const r = learn(c, F).find((r) => r.good >= 3 && r.val.t >= 30 && P.strictLow(r.val.w, r.val.t) > MIN && r.fn(f) && !P.isOff(off, r.name, DUR, regime));
+      if (r) found.push({ s, sig: r.fn(f) === 'up' ? 'CALL' : 'PUT', rule: r.name, regime, raw: r.val.p, folds: r.good, score: P.strictLow(r.val.w, r.val.t) });
     } catch (e) { console.log(s, e.message); }
   }
   for (const x of found.sort((a, b) => b.score - a.score).slice(0, 3)) {
     const [t] = await get(`aggTrades?symbol=${x.s}&limit=1`);
     if (P.isLate(Date.now(), bar * 1000, DUR) || Date.now() - t.T > 3000) continue;
     delete x.score;
+    x.folds = x.folds;
     const rec = { ...x, dur: DUR, bar, kind: 'live', entry: +t.p, at: t.T, exp: t.T + DUR * 1000 };
     if (!log.some((y) => P.recKey(y) === P.recKey(rec))) log.push(rec);
   }

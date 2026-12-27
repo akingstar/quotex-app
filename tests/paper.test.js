@@ -36,3 +36,8 @@ test('a losing rule is switched off per regime, unverified rows are ignored', ()
   assert.strictEqual(P.lessons(Array(50).fill(row('UNVERIFIED')), 54).length, 0);
   assert.strictEqual(P.curve(bad)[0].actual, 20);
 });
+test('bot selection never reads the test window', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../scripts/bot.js'), 'utf8');
+  const pick = src.slice(src.indexOf('const r = learn'), src.indexOf('if (r) found.push'));
+  assert.ok(!/\.test\./.test(pick), 'selection must not use test window');
+});
