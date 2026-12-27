@@ -107,7 +107,7 @@
               <div class="watch-sub">${a.category} · ${a.payout}% payout</div>
             </div>
             <div class="watch-right">
-              <div class="watch-price">${fmtPrice(a.price, a.decimals)}</div>
+              <div class="watch-price">${a.price === 1 ? '…' : fmtPrice(a.price, a.decimals)}</div>
               <div class="watch-chg ${chgClass}">${sign}${chg.toFixed(2)}%</div>
             </div>
           </div>
@@ -466,23 +466,35 @@
       .join('');
   }
 
+  // Settles every pending signal, whatever pair or timeframe is on screen now.
+  let settling = false;
   async function settlePendingSignals() {
-    if (!state.latestCandle) return;
+    if (settling) return;
+    settling = true;
+    const secs = { '5s': 5, '10s': 10, '15s': 15, '30s': 30, '1m': 60, '2m': 120, '5m': 300, '15m': 900 };
     const pending = state.signalLog.filter(
-      (s) => s.status === 'PENDING' && s.symbol === state.selectedAsset && s.candleTime < state.latestCandle.time
+      (s) => s.status === 'PENDING' && secs[s.timeframe] && Date.now() > (s.candleTime + secs[s.timeframe]) * 1000 + 2000
     );
     for (const s of pending) {
-      const own = (state.candles || []).find((c) => c.time === s.candleTime);
-      if (!own || s.timeframe !== state.timeframe) continue;
-      const exitPrice = own.close;
-      const won =
-        (s.signal === 'CALL' && exitPrice > s.entryPrice) ||
-        (s.signal === 'PUT' && exitPrice < s.entryPrice);
-      const status = exitPrice === s.entryPrice ? 'PUSH' : won ? 'WIN' : 'LOSS';
+      const end = (s.candleTime + secs[s.timeframe]) * 1000 - 1;
+      let exitPrice = null;
+      try {
+        const r = await fetch(`https://data-api.binance.vision/api/v3/aggTrades?symbol=${s.symbol}&startTime=${end - 60000}&endTime=${end}&limit=1000`).then((x) => x.json());
+        if (Array.isArray(r) && r.length && r.length < 1000) exitPrice = Number(r[r.length - 1].p);
+        else if (Array.isArray(r) && r.length) {
+          const near = await fetch(`https://data-api.binance.vision/api/v3/aggTrades?symbol=${s.symbol}&startTime=${end - 1000}&endTime=${end}&limit=1000`).then((x) => x.json());
+          if (near.length && near.length < 1000) exitPrice = Number(near[near.length - 1].p);
+        }
+      } catch {
+        continue; // network problem: try again later
+      }
+      const won = (s.signal === 'CALL' && exitPrice > s.entryPrice) || (s.signal === 'PUT' && exitPrice < s.entryPrice);
+      const status = exitPrice === null ? 'UNVERIFIED' : exitPrice === s.entryPrice ? 'PUSH' : won ? 'WIN' : 'LOSS';
       s.status = status;
       s.exitPrice = exitPrice;
       window.QuotexApi.settleSignal(s.id, status, exitPrice, null).catch(() => {});
     }
+    settling = false;
     if (pending.length > 0) renderSignalLog();
   }
 

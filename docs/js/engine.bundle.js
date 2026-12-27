@@ -247,6 +247,12 @@ var process={env:{},uptime:function(){return 0}};
       function getStrategy(id) {
         return STRATEGIES[id] || STRATEGIES.balanced;
       }
+      for (const c of "DOGE ADA TRX LINK AVAX DOT LTC BCH SHIB UNI ATOM XLM NEAR APT ARB OP FIL INJ SUI PEPE TON ETC AAVE HBAR ICP".split(" ")) {
+        const symbol = c + "USDT";
+        if (ASSETS.some((a) => a.symbol === symbol)) continue;
+        const decimals = c === "SHIB" || c === "PEPE" ? 8 : 4;
+        ASSETS.push({ symbol, name: c + " / USDT", category: "Crypto", payout: 85, basePrice: 1, volatility: 2e-3, decimals, pipSize: 10 ** -decimals, binanceSymbol: symbol, feedType: "crypto" });
+      }
       for (let i = ASSETS.length - 1; i >= 0; i--) if (ASSETS[i].feedType !== "crypto") ASSETS.splice(i, 1);
       module.exports = {
         ASSETS,

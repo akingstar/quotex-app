@@ -245,6 +245,14 @@ function getStrategy(id) {
   return STRATEGIES[id] || STRATEGIES.balanced;
 }
 
+// More real Binance pairs (prices come only from Binance).
+for (const c of 'DOGE ADA TRX LINK AVAX DOT LTC BCH SHIB UNI ATOM XLM NEAR APT ARB OP FIL INJ SUI PEPE TON ETC AAVE HBAR ICP'.split(' ')) {
+  const symbol = c + 'USDT';
+  if (ASSETS.some((a) => a.symbol === symbol)) continue;
+  const decimals = c === 'SHIB' || c === 'PEPE' ? 8 : 4;
+  ASSETS.push({ symbol, name: c + ' / USDT', category: 'Crypto', payout: 85, basePrice: 1, volatility: 0.002, decimals, pipSize: 10 ** -decimals, binanceSymbol: symbol, feedType: 'crypto' });
+}
+
 // Only Binance crypto has a real feed here: drop simulated pairs and sub-minute frames.
 for (let i = ASSETS.length - 1; i >= 0; i--) if (ASSETS[i].feedType !== 'crypto') ASSETS.splice(i, 1);
 

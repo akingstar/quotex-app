@@ -17,7 +17,7 @@ function connect(){if(ws){ws.onclose=null;ws.close()}if(!syms.length)return;
 ws=new WebSocket('wss://data-stream.binance.vision/stream?streams='+syms.map(s=>s.toLowerCase()+'@aggTrade').join('/'));
 ws.onopen=()=>wait=1000;ws.onmessage=e=>{const d=JSON.parse(e.data).data;ticks[d.s]={p:+d.p,T:d.T,at:Date.now()};feed=Date.now()};
 ws.onclose=()=>{setTimeout(connect,wait);wait=Math.min(wait*2,30000)}}
-async function discover(dur){const all=await get('ticker/24hr');return all.filter(x=>x.symbol.endsWith('USDT')&&!/^(USDC|FDUSD|TUSD|USD1|USDP|EUR|DAI|XUSD)|(UP|DOWN)USDT$/.test(x.symbol)).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,dur<60?5:15).map(x=>x.symbol)}
+async function discover(dur){const all=await get('ticker/24hr');return all.filter(x=>x.symbol.endsWith('USDT')&&!/^(USDC|FDUSD|TUSD|USD1|USDP|EUR|DAI|XUSD)|(UP|DOWN)USDT$/.test(x.symbol)).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,dur<60?8:30).map(x=>x.symbol)}
 async function history(s,dur){const base=dur<60?1:dur,iv=dur<60?'1s':dur===60?'1m':'5m',k=s+dur;let m=cache[k];
 if(m&&Date.now()/1000-Math.max(...m.keys())>base*900)m=null;
 const pages=m?[await get(`klines?symbol=${s}&interval=${iv}&limit=1000`)]:await Promise.all([...Array(dur<60?12:3).keys()].map(i=>get(`klines?symbol=${s}&interval=${iv}&limit=1000&endTime=${Date.now()-i*base*1e6}`)));
@@ -25,7 +25,8 @@ m=cache[k]=m||new Map;pages.flat().filter(r=>r[6]<Date.now()).forEach(r=>m.set(r
 const out=[];for(const t of [...m.keys()].sort((a,b)=>a-b).slice(-12000)){const r=m.get(t),b=t-t%dur;let c=out.at(-1);
 if(!c||c.t!==b)out.push({t:b,o:+r[1],h:+r[2],l:+r[3],c:+r[4]});else{c.h=Math.max(c.h,+r[2]);c.l=Math.min(c.l,+r[3]);c.c=+r[4]}}
 if(out.length&&out.at(-1).t+dur>Date.now()/1000)out.pop();return out.slice(-3000)}
-async function settle(){await settleAll();log=await allRecs()}
+let settling=false;
+function settle(){if(settling)return;settling=true;settleAll().then(allRecs).then(r=>{log=r}).finally(()=>settling=false)}
 function stats_(){const pay=+$('pay').value||85,live=log.filter(x=>x.kind==='live'),a=stats(live,pay),f=(v,d=1)=>v==null?'-':v.toFixed(d),
 grp=k=>Object.entries(Object.groupBy(live.filter(x=>x.res==='WIN'||x.res==='LOSS'),x=>x[k])).map(([n,v])=>{const g=stats(v,pay);return`${n}: ${g.w}/${g.n} (${g.exp.toFixed(2)})`}).join(', ')||'-';
 $('acc').innerHTML=`WIN ${a.w} · LOSS ${a.l} · DRAW ${live.filter(x=>x.res==='DRAW').length} · UNVERIFIED ${live.filter(x=>x.res==='UNVERIFIED').length} · Pending ${live.filter(x=>!x.res).length}<br>Win ${f(a.rate)}% (break-even ${(10000/(100+pay)).toFixed(1)}%), expectancy ${a.exp.toFixed(3)}, drawdown ${a.dd.toFixed(2)}<br>Brier ${f(brier(live,'raw'),3)} (0.25 se kam hona chahiye)<br><small>Pair: ${grp('s')}<br>Rule: ${grp('rule')}<br>Expiry: ${grp('dur')}<br>Purane legacy record: ${log.length-live.length} (ginti mein nahi)</small>`;
