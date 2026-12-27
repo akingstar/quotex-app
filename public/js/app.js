@@ -374,8 +374,10 @@
     const rsiTag = rsi < 30 ? 'OVERSOLD' : rsi > 70 ? 'OVERBOUGHT' : 'NEUTRAL';
 
     const macdH = ind.macdHistogram ?? 0;
-    const macdCls = macdH > 0 ? 'bull' : macdH < 0 ? 'bear' : 'neut';
-    const macdTag = macdH > 0 ? 'BULLISH HIST' : 'BEARISH HIST';
+    // Tiny values round to 0.00000 on screen, so treat anything under 0.01% of price as flat.
+    const macdFlat = Math.abs(macdH) < Math.max(1e-12, Math.abs(pred.price ?? 0) * 1e-4);
+    const macdCls = macdFlat ? 'neut' : macdH > 0 ? 'bull' : 'bear';
+    const macdTag = macdFlat ? 'FLAT' : macdH > 0 ? 'BULLISH HIST' : 'BEARISH HIST';
 
     const bbB = ind.bollingerPercentB ?? 50;
     const bbCls = bbB < 20 ? 'bull' : bbB > 80 ? 'bear' : 'neut';
@@ -390,12 +392,13 @@
     const adxTag = adx >= 25 ? 'STRONG TREND' : 'RANGING';
 
     const price = pred.price ?? 0;
+    const sig = (v) => (v == null || !isFinite(v) ? '-' : Math.abs(v) >= 1 ? v.toFixed(4) : Number(v.toPrecision(3)).toString());
     const vwapCls = price >= (ind.vwap ?? price) ? 'bull' : 'bear';
     const vwapTag = price >= (ind.vwap ?? price) ? 'ABOVE VWAP' : 'BELOW VWAP';
 
     const cards = [
       { label: 'RSI (14)', val: rsi.toFixed(1), cls: rsiCls, tag: rsiTag },
-      { label: 'MACD Hist', val: macdH.toFixed(decimals > 3 ? 5 : 4), cls: macdCls, tag: macdTag },
+      { label: 'MACD Hist', val: sig(macdH), cls: macdCls, tag: macdTag },
       { label: 'Bollinger %B', val: `${bbB.toFixed(1)}%`, cls: bbCls, tag: bbTag },
       { label: 'Stochastic %K', val: `${stochK.toFixed(1)} / ${(ind.stochasticD ?? 50).toFixed(1)}`, cls: stochCls, tag: stochTag },
       { label: 'ADX (14)', val: adx.toFixed(1), cls: adxCls, tag: adxTag },

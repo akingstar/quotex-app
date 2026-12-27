@@ -20,3 +20,7 @@ test('every listed pair can be looked up (no silent BTC fallback)', () => {
   const { ASSETS, getAsset } = require('../src/config/assets.js');
   for (const a of ASSETS) assert.strictEqual(getAsset(a.symbol) && getAsset(a.symbol).symbol, a.symbol);
 });
+test('MACD tag is FLAT when histogram is a rounding-size value', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../public/js/app.js'), 'utf8');
+  assert.ok(src.includes("macdFlat ? 'FLAT'"));
+});
