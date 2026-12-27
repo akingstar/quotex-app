@@ -5,6 +5,7 @@
 <select id="tf"><option value="5">5s</option><option value="10">10s</option><option value="15">15s</option><option value="60" selected>1m</option></select>
 <button id="go">Start / Relearn</button><button id="clr">Record saaf karo</button>
 <div class="c"><div id="sig">-</div><div id="info">Start dabao.</div></div>
+<div class="c"><b>OTC chart file (CSV: open,high,low,close)</b><br><input type="file" id="csv" accept=".csv,.txt"></div>
 <div class="c"><b>Strategies (itihaas par)</b><table id="st"></table></div>
 <div class="c"><b>Aapke live predictions</b><div id="acc"></div><table id="log"></table></div>
 <script>
@@ -54,5 +55,13 @@ if(r&&!late){sig=r.fn(f)==='up'?'CALL':'PUT';const proven=low(r.test.w,r.test.t)
 log.push({t:bar.t+tf,s,tf,sig,rule:r.name,ctx,trend:f.trend,body:f.body,range:bar.h-bar.l});save()}
 $('sig').textContent=sig;$('sig').style.color=sig==='CALL'?'#10b981':sig==='PUT'?'#f43f5e':'#f59e0b';$('info').textContent=`${s} ${tf}s, agli candle. ${note}`;stats()}}catch(e){$('info').textContent='Data ruk gaya: '+e.message;$('sig').textContent='WAIT'}
 await new Promise(r=>setTimeout(r,1000))}}
+$('csv').onchange=async e=>{const file=e.target.files[0];if(!file)return;run++;
+const c=(await file.text()).split('\n').map(l=>l.trim().split(/[,;\t]/).slice(-4)).filter(p=>p.length===4&&p.every(v=>v!==''&&isFinite(v))).map((p,i)=>({t:i,o:+p[0],h:+p[1],l:+p[2],c:+p[3]}));
+$('sig').textContent='WAIT';$('sig').style.color='#f59e0b';$('st').innerHTML='';
+if(c.length<300){$('info').textContent=`Sirf ${c.length} candles. Kam se kam 300 chahiye.`;return}
+const F=features(c),rules=learn(c,F),f=F.at(-1),r=rules.find(r=>r.val.t>=30&&r.val.p>BE&&r.test.t>=30&&r.test.p>BE&&r.fn(f));
+if(r)$('sig').textContent=r.fn(f)==='up'?'CALL':'PUT';
+$('info').textContent=`${file.name}: ${c.length} candles. ${r?r.name+', test '+r.test.p.toFixed(1)+'% ('+r.test.t+').':'Koi rule test pass nahi kar paya.'} Yeh file ki aakhri candle ke BAAD wali candle ke liye hai; file purani ho to signal bekaar hai.`;
+$('st').innerHTML='<tr><th>Rule<th>Chunne wala hissa<th>Naya test</tr>'+rules.map(r=>`<tr><td>${r.name}<td>${r.val.p.toFixed(1)}% (${r.val.t})<td>${r.test.p.toFixed(1)}% (${r.test.t})</tr>`).join('')};
 $('go').onclick=start;$('clr').onclick=()=>{log=[];save();stats()};stats();
 </script></body></html>
