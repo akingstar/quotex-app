@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Top 3</title>
+<style>body{font-family:system-ui;background:#0b0718;color:#f1f5f9;margin:auto;max-width:720px;padding:12px}.c{background:#1d1539;border:1px solid #3b2d6b;border-radius:14px;padding:12px;margin:10px 0;overflow-x:auto}select,button{padding:10px;border-radius:10px;background:#2a1f52;color:#fff;border:1px solid #6d4bc4;margin:2px}b.big{font-size:26px}.CALL{color:#22d3a6}.PUT{color:#ff5c7a}td,th{padding:4px 8px;text-align:left;font-size:13px}a{color:#22d3ee}</style></head><body>
+<h2>Top 3 (crypto, demo only)</h2><a href="./">Main app</a> · <a href="learn.html">AI Lab</a><br>
+<select id="tf"><option value="60">1m expiry</option><option value="300">5m expiry</option></select>
+<label>Payout % <input id="pay" type="number" value="85" min="50" max="99" style="width:60px"></label>
+<button id="go">Scan shuru</button><button id="csv">CSV</button>
+<div id="st" class="c">Scan shuru dabao. Page khula rakho.</div><div id="top"></div>
+<div class="c"><b>Record</b><div id="acc"></div><table id="log"></table></div>
+<script src="js/core.js"></script>
+<script>
+const $=i=>document.getElementById(i),KEY='top3-v1',API='https://data-api.binance.vision/api/v3/';
+let log=[];try{log=JSON.parse(localStorage.getItem(KEY))||[]}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(log.slice(-1000)))}catch{}};
+const get=async u=>{const r=await fetch(API+u);if(!r.ok)throw Error('Binance '+r.status);return r.json()};
+const cache={};let syms=[],on=false,lastBar=0;
+const conv=k=>({t:k[0]/1000,o:+k[1],h:+k[2],l:+k[3],c:+k[4]});
+async function discover(){const all=await get('ticker/24hr');return all.filter(x=>x.symbol.endsWith('USDT')&&!/^(USDC|FDUSD|TUSD|USD1|USDP|EUR|DAI|XUSD)|(UP|DOWN)USDT$/.test(x.symbol)).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,15).map(x=>x.symbol)}
+async function history(s,tf){const iv=tf===60?'1m':'5m',k=s+iv;let c=cache[k];
+const pages=c?[await get(`klines?symbol=${s}&interval=${iv}&limit=10`)]:await Promise.all([0,1,2].map(i=>get(`klines?symbol=${s}&interval=${iv}&limit=1000&endTime=${Date.now()-i*tf*1e6}`)));
+const m=new Map((c||[]).map(x=>[x.t,x]));pages.flat().filter(k=>k[6]<Date.now()).forEach(k=>m.set(k[0]/1000,conv(k)));
+c=[...m.values()].sort((a,b)=>a.t-b.t).slice(-3000);if(c.length>1&&c.at(-1).t-c.at(-11)?.t>tf*20){delete cache[k];return history(s,tf)}return cache[k]=c}
+async function settle(){for(const x of log.filter(x=>!x.res&&Date.now()/1000>x.t+x.tf+1)){const r=await get(`klines?symbol=${x.s}&interval=${x.tf===60?'1m':'5m'}&limit=1&endTime=${(x.t+x.tf)*1000-1}`);
+if(!r[0]||r[0][0]/1000!==x.t)continue;const k=conv(r[0]);x.entry=k.o;x.exit=k.c;x.res=k.c===k.o?'DRAW':(k.c>k.o)===(x.sig==='CALL')?'WIN':'LOSS'}save()}
+function stats(){const pay=+$('pay').value||85,w=log.filter(x=>x.res==='WIN').length,l=log.filter(x=>x.res==='LOSS').length,d=log.filter(x=>x.res==='DRAW').length;
+let run=0,worst=0;log.forEach(x=>{if(x.res==='LOSS')worst=Math.max(worst,++run);else if(x.res==='WIN')run=0});
+const n=w+l,ex=n?(w*pay/100-l)/n:0;
+$('acc').textContent=`WIN ${w} · LOSS ${l} · DRAW ${d} · Pending ${log.filter(x=>!x.res).length}. Win rate ${n?(100*w/n).toFixed(1):'-'}%, break-even ${(10000/(100+pay)).toFixed(1)}%. Har 1 unit par ausat ${ex.toFixed(3)}. Lagataar loss max ${worst}.`;
+$('log').innerHTML='<tr><th>Time<th>Pair<th>Signal<th>Result</tr>'+log.slice(-20).reverse().map(x=>`<tr><td>${new Date(x.t*1000).toLocaleTimeString()}<td>${x.s}<td class="${x.sig}">${x.sig}<td>${x.res||'...'}</tr>`).join('')}
+async function scan(tf){const found=[];let ok=0;const pay=+$('pay').value||85,be=10000/(100+pay);
+await Promise.all(syms.map(async s=>{try{const c=await history(s,tf);if(c.length<500||Date.now()/1000-c.at(-1).t>tf*2+10)return;ok++;
+const F=features(c),f=F.at(-1);
+for(const r of learn(c,F)){if(r.val.t>=30&&r.val.p>be&&r.test.t>=50&&r.test.p>be&&r.fn(f)){const atr=c.slice(-14).reduce((a,k)=>a+k.h-k.l,0)/14;
+found.push({s,sig:r.fn(f)==='up'?'CALL':'PUT',rule:r.name,test:r.test,score:low(r.test.w,r.test.t),bar:c.at(-1),f,atr});break}}}catch(e){}}));
+return{ok,list:found.sort((a,b)=>b.score-a.score).slice(0,3),be}}
+async function loop(){while(on){try{const tf=+$('tf').value,bar=Math.floor(Date.now()/1000/tf)*tf;await settle();
+if(bar+tf!==lastBar){lastBar=bar+tf;$('st').textContent='Scan ho raha hai...';if(!syms.length)syms=await discover();
+const {ok,list,be}=await scan(tf),late=Date.now()/1000-bar>Math.min(tf*.35,40);
+$('st').textContent=`${ok}/${syms.length} pairs scan hue (Binance, ${new Date().toLocaleTimeString()}). ${late?'Scan der se hua, is candle par signal nahi. Agli candle ka wait karo.':list.length+' signal qualify hue.'}`;
+$('top').innerHTML=late||!list.length?'<div class="c"><b class="big">WAIT</b><br>Koi mazboot setup nahi.</div>':list.map((x,i)=>`<div class="c">#${i+1} <b>${x.s}</b> <b class="big ${x.sig}">${x.sig}</b><br>Candle ${new Date(bar*1000).toLocaleTimeString()} se ${new Date((bar+tf)*1000).toLocaleTimeString()} tak · last close ${x.bar.c}<br>Test ${x.test.p.toFixed(1)}% (${x.test.t} baar), kam se kam andaza ${x.score.toFixed(1)}% ${x.score>be?'':'· <b>kamzor saboot</b>'}<br>Trend ${x.f.trend}, RSI ${x.f.rsi}, ATR ${x.atr.toPrecision(3)}<br><small>${x.rule}</small></div>`).join('');
+if(!late)for(const x of list)if(!log.some(y=>y.s===x.s&&y.t===bar&&y.tf===tf))log.push({s:x.s,sig:x.sig,t:bar,tf,rule:x.rule});save()}
+stats()}catch(e){$('st').textContent='Data nahi mila: '+e.message;$('top').innerHTML='';lastBar=0}await new Promise(r=>setTimeout(r,2000))}}
+$('go').onclick=()=>{if(!on){on=true;loop()}};$('tf').onchange=()=>{lastBar=0;$('top').innerHTML=''};
+$('csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['time,symbol,tf,signal,rule,entry,exit,result\n'+log.map(x=>[new Date(x.t*1000).toISOString(),x.s,x.tf,x.sig,x.rule,x.entry??'',x.exit??'',x.res||''].join(',')).join('\n')],{type:'text/csv'}));a.download='top3.csv';a.click()};
+stats();
+</script></body></html>
