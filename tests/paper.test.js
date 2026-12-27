@@ -28,3 +28,11 @@ test('calibration needs 30 live results, Brier and drawdown are right', () => {
   assert.ok(P.stats(list, 85).dd > 14.9);
   assert.ok(P.strictLow(60, 100) < 54);
 });
+test('a losing rule is switched off per regime, unverified rows are ignored', () => {
+  const row = (res) => ({ kind: 'live', rule: 'r', dur: 60, regime: 'flat/up', res, raw: 60 });
+  const bad = Array.from({ length: 30 }, (_, i) => row(i < 6 ? 'WIN' : 'LOSS'));
+  assert.ok(P.isOff(P.lessons(bad, 54), 'r', 60, 'flat/up'));
+  assert.ok(!P.isOff(P.lessons(bad, 54), 'r', 60, 'trending/up'));
+  assert.strictEqual(P.lessons(Array(50).fill(row('UNVERIFIED')), 54).length, 0);
+  assert.strictEqual(P.curve(bad)[0].actual, 20);
+});

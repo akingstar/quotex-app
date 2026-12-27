@@ -27,3 +27,9 @@ test('learning keeps test data separate and in range', () => {
   for (const x of learn(candles, features(candles))) assert.ok(x.test.p >= 0 && x.test.p <= 100 && x.val.t <= 300);
 });
 test('lower bound is cautious', () => assert.ok(low(30, 50) < 60 && low(0, 0) === 0));
+test('walk-forward windows cannot see later data', () => {
+  const later = candles.map((k, i) => (i > 900 ? { ...k, o: k.c, c: k.o } : k));
+  const a = learn(candles, features(candles));
+  const b = learn(later, features(later));
+  for (const x of a) assert.deepStrictEqual(x.folds[0], b.find((y) => y.name === x.name).folds[0]);
+});

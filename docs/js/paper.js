@@ -38,4 +38,28 @@ function strictLow(w, n, z = 2.9) {
   const p = w / n;
   return (100 * (p + (z * z) / 2 / n - z * Math.sqrt((p * (1 - p)) / n + (z * z) / 4 / n / n))) / (1 + (z * z) / n);
 }
-if (typeof module !== 'undefined') module.exports = { recKey, priceAt, maxAge, isStale, isLate, result, calibrate, brier, stats, strictLow };
+// A rule is switched off (per expiry and market regime) only when even the hopeful
+// estimate of its live record is below break-even.
+function lessons(list, be) {
+  const g = {};
+  for (const x of list) {
+    if (x.kind !== 'live' || !done(x) || !x.regime) continue;
+    const v = (g[`${x.rule}|${x.dur}|${x.regime}`] ??= { rule: x.rule, dur: x.dur, regime: x.regime, w: 0, n: 0 });
+    v.w += x.res === 'WIN';
+    v.n++;
+  }
+  return Object.values(g).filter((v) => v.n >= 20 && 100 - strictLow(v.n - v.w, v.n, 1.64) < be);
+}
+const isOff = (off, rule, dur, regime) => off.some((o) => o.rule === rule && o.dur === dur && o.regime === regime);
+function curve(list) {
+  const g = {};
+  for (const x of list) {
+    if (x.kind !== 'live' || !done(x)) continue;
+    const from = Math.floor(x.raw / 10) * 10;
+    const v = (g[from] ??= { from, w: 0, n: 0 });
+    v.w += x.res === 'WIN';
+    v.n++;
+  }
+  return Object.values(g).filter((v) => v.n >= 30).map((v) => ({ ...v, actual: (100 * v.w) / v.n }));
+}
+if (typeof module !== 'undefined') module.exports = { recKey, priceAt, maxAge, isStale, isLate, result, calibrate, brier, stats, strictLow, lessons, isOff, curve };

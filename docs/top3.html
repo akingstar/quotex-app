@@ -5,20 +5,14 @@
 <select id="mode"><option value="strict">Sakht (bharose wala)</option><option value="research">Research (kamzor bhi)</option></select>
 <label>Payout % <input id="pay" type="number" value="85" min="50" max="99" style="width:60px"></label>
 <button id="go">Scan shuru</button><button id="csv">CSV</button>
-<div id="st" class="c">Scan shuru dabao. Page khula rakho.</div><div id="top"></div>
+<div id="st" class="c">Scan shuru dabao. Page khula rakho.</div><div id="top"></div><div id="learn" class="c"></div>
 <div class="c"><b>Live-feed paper record</b> (Binance, asli paisa nahi). Backtest % upar cards mein alag hai. Quotex se verified: 0 (koi source nahi).<div id="acc"></div><table id="log"></table></div>
-<script src="js/core.js"></script><script src="js/paper.js"></script>
+<script src="js/core.js"></script><script src="js/paper.js"></script><script src="js/store.js"></script>
 <script>
 const $=i=>document.getElementById(i),API='https://data-api.binance.vision/api/v3/';
-let log=[],db=null,syms=[],on=false,lastBar=0,ws=null,wait=1000,feed=0;const ticks={},cache={};
-const get=async u=>{const r=await fetch(API+u,{signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('Binance '+r.status);return r.json()};
-const tx=(m,fn)=>new Promise(res=>{if(!db)return res();const t=db.transaction('r',m),q=fn(t.objectStore('r'));t.oncomplete=()=>res(q.result);t.onerror=t.onabort=()=>res()});
-const ready=new Promise(res=>{const q=indexedDB.open('top3',1);q.onupgradeneeded=()=>q.result.createObjectStore('r');q.onsuccess=()=>{db=q.result;res()};q.onerror=()=>res()}).then(async()=>{
-// Old localStorage records are copied in (kept as they were) and marked legacy.
-let old=[];try{old=JSON.parse(localStorage.getItem('top3-v1'))||[]}catch{}
-for(const x of old){const y={...x,bar:x.t,dur:x.tf,kind:'legacy'};await tx('readwrite',o=>o.add(y,recKey(y)))}
-log=await tx('readonly',o=>o.getAll())||[];stats_()});
-const update=x=>tx('readwrite',o=>o.put(x,recKey(x)));
+let log=[],syms=[],on=false,lastBar=0,ws=null,wait=1000,feed=0;const ticks={},cache={};
+const get=api;
+ready.then(async()=>{log=await allRecs();stats_()});
 function connect(){if(ws){ws.onclose=null;ws.close()}if(!syms.length)return;
 ws=new WebSocket('wss://data-stream.binance.vision/stream?streams='+syms.map(s=>s.toLowerCase()+'@aggTrade').join('/'));
 ws.onopen=()=>wait=1000;ws.onmessage=e=>{const d=JSON.parse(e.data).data;ticks[d.s]={p:+d.p,T:d.T,at:Date.now()};feed=Date.now()};
@@ -31,22 +25,21 @@ m=cache[k]=m||new Map;pages.flat().filter(r=>r[6]<Date.now()).forEach(r=>m.set(r
 const out=[];for(const t of [...m.keys()].sort((a,b)=>a-b).slice(-12000)){const r=m.get(t),b=t-t%dur;let c=out.at(-1);
 if(!c||c.t!==b)out.push({t:b,o:+r[1],h:+r[2],l:+r[3],c:+r[4]});else{c.h=Math.max(c.h,+r[2]);c.l=Math.min(c.l,+r[3]);c.c=+r[4]}}
 if(out.length&&out.at(-1).t+dur>Date.now()/1000)out.pop();return out.slice(-3000)}
-async function settle(){for(const x of log.filter(x=>x.kind==='live'&&!x.res&&Date.now()>x.exp+2000)){
-try{const r=await get(`aggTrades?symbol=${x.s}&startTime=${x.exp-maxAge(x.dur)}&endTime=${x.exp}&limit=1000`);const q=r.length<1000?priceAt(r,x.exp,maxAge(x.dur)):null;
-x.exit=q?.p??null;x.res=result(x.sig,x.entry,x.exit)}catch(e){if(Date.now()-x.exp<6e5)continue;x.res='UNVERIFIED'}await update(x)}}
+async function settle(){await settleAll();log=await allRecs()}
 function stats_(){const pay=+$('pay').value||85,live=log.filter(x=>x.kind==='live'),a=stats(live,pay),f=(v,d=1)=>v==null?'-':v.toFixed(d),
 grp=k=>Object.entries(Object.groupBy(live.filter(x=>x.res==='WIN'||x.res==='LOSS'),x=>x[k])).map(([n,v])=>{const g=stats(v,pay);return`${n}: ${g.w}/${g.n} (${g.exp.toFixed(2)})`}).join(', ')||'-';
 $('acc').innerHTML=`WIN ${a.w} · LOSS ${a.l} · DRAW ${live.filter(x=>x.res==='DRAW').length} · UNVERIFIED ${live.filter(x=>x.res==='UNVERIFIED').length} · Pending ${live.filter(x=>!x.res).length}<br>Win ${f(a.rate)}% (break-even ${(10000/(100+pay)).toFixed(1)}%), expectancy ${a.exp.toFixed(3)}, drawdown ${a.dd.toFixed(2)}<br>Brier ${f(brier(live,'raw'),3)} (0.25 se kam hona chahiye)<br><small>Pair: ${grp('s')}<br>Rule: ${grp('rule')}<br>Expiry: ${grp('dur')}<br>Purane legacy record: ${log.length-live.length} (ginti mein nahi)</small>`;
+$('learn').innerHTML=lessonsHtml(log,pay);
 $('log').innerHTML='<tr><th>Time<th>Pair<th>Signal<th>Entry<th>Exit<th>Result</tr>'+live.sort((p,q)=>p.bar-q.bar).slice(-20).reverse().map(x=>`<tr><td>${new Date(x.at).toLocaleTimeString()}<td>${x.s}<td class="${x.sig}">${x.sig}<td>${x.entry}<td>${x.exit??'-'}<td>${x.res||'...'}</tr>`).join('')}
-async function scan(dur){const found=[],pay=+$('pay').value||85,be=10000/(100+pay),strict=$('mode').value==='strict';let ok=0;
+async function scan(dur){const found=[],pay=+$('pay').value||85,be=10000/(100+pay),strict=$('mode').value==='strict';let ok=0;const off=lessons(log,be);
 await Promise.all(syms.map(async s=>{try{const c=await history(s,dur);if(c.length<300||Date.now()/1000-c.at(-1).t>dur*2+3)return;ok++;const F=features(c),f=F.at(-1);
 for(const r of learn(c,F)){const raw=r.test.p,low_=strictLow(r.test.w,r.test.t);
-if(r.val.t>=30&&r.val.p>be&&r.test.t>=(strict?100:50)&&raw>be&&r.fn(f)&&(!strict||low_>be)){found.push({s,sig:r.fn(f)==='up'?'CALL':'PUT',rule:r.name,raw,n:r.test.t,score:low_,f});break}}}catch(e){}}));
+if(r.good>=3&&!isOff(off,r.name,dur,f.adx+'/'+f.trend)&&r.val.t>=30&&r.val.p>be&&r.test.t>=(strict?100:50)&&raw>be&&r.fn(f)&&(!strict||low_>be)){found.push({s,sig:r.fn(f)==='up'?'CALL':'PUT',rule:r.name,raw,n:r.test.t,score:low_,f});break}}}catch(e){}}));
 return{ok,list:found.sort((a,b)=>b.score-a.score).slice(0,3)}}
 async function emit(list,dur,bar){const cards=[];for(const x of list){const now=Date.now(),tk=ticks[x.s];
 if(isLate(now,bar*1000,dur)||isStale(tk&&{T:tk.at},now))continue;
-const rec={s:x.s,sig:x.sig,rule:x.rule,raw:x.raw,dur,bar,kind:'live',entry:tk.p,at:tk.T,exp:tk.T+dur*1000};
-if(!log.some(y=>recKey(y)===recKey(rec))){await tx('readwrite',o=>o.add(rec,recKey(rec)));log.push(rec)}
+const rec={from:'top3',regime:x.f.adx+'/'+x.f.trend,s:x.s,sig:x.sig,rule:x.rule,raw:x.raw,dur,bar,kind:'live',entry:tk.p,at:tk.T,exp:tk.T+dur*1000};
+if(!log.some(y=>recKey(y)===recKey(rec))){await addRec(rec);log.push(rec)}
 const cal=calibrate(log,x.raw);
 cards.push(`<div class="c"><b>${x.s}</b> <b class="big ${x.sig}">${x.sig}</b><br>Entry ${rec.entry} (${new Date(rec.at).toLocaleTimeString()}), expiry ${new Date(rec.exp).toLocaleTimeString()}<br>Calibrated: ${cal?(100*cal).toFixed(1)+'%':'abhi nahi (30 milte-julte results chahiye)'}<br>Backtest ${x.raw.toFixed(1)}% (${x.n}), probability nahi. ${x.score>10000/(100+(+$('pay').value||85))?'':'<b>Kamzor saboot.</b>'}<br><small>${x.rule} · ${x.f.br} · MACD ${x.f.macd} · higher TF ${x.f.htf||'-'}</small></div>`)}return cards}
 async function loop(){await ready;while(on){try{const dur=+$('tf').value,bar=Math.floor(Date.now()/1000/dur)*dur;await settle();
@@ -56,5 +49,5 @@ $('top').innerHTML=cards.join('')||'<div class="c"><b class="big">WAIT</b><br>'+
 $('st').textContent=`${ok}/${syms.length} pairs scan. Live feed: ${Date.now()-feed<3000?'chalu':'ruka hua, signal band'}.`}
 stats_()}catch(e){$('st').textContent='Data nahi mila: '+e.message;$('top').innerHTML='';lastBar=0}await new Promise(r=>setTimeout(r,500))}}
 $('go').onclick=()=>{if(!on){on=true;loop()}};$('tf').onchange=()=>{syms=[];lastBar=0;$('top').innerHTML=''};$('mode').onchange=()=>lastBar=0;
-$('csv').onclick=()=>{const cols=['at','s','dur','sig','rule','raw','entry','exit','res','kind'],a=document.createElement('a');a.href=URL.createObjectURL(new Blob([[cols,...log.map(x=>cols.map(c=>x[c]??''))].map(r=>r.join(',')).join('\n')],{type:'text/csv'}));a.download='top3.csv';a.click()};
+$('csv').onclick=()=>exportCsv(log);
 </script><script src="js/remember.js"></script></body></html>

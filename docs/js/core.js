@@ -26,6 +26,10 @@ for(const k of COMBOS){const m={};for(let i=20;i<a;i++){const y=Y(i);if(y)(m[key
 rules.push({name:'Self-made: '+k.join('+'),fn:f=>{const v=m[key(f,k)];if(!v||v.up+v.down<15)return 0;const p=v.up/(v.up+v.down);return p>.57?'up':p<.43?'down':0}})}
 const score=(r,from,to)=>{let w=0,t=0;for(let i=from;i<to;i++){const s=r.fn(F[i]),y=Y(i);if(s&&y){t++;w+=s===y}}return{t,w,p:t?100*w/t:0}};
 rules.forEach(r=>{r.val=score(r,a,b);r.test=score(r,b,n)});
+// Rolling walk-forward: 4 windows, each judged by a rule trained only on data before it.
+for(const r of rules){const combo=r.name.startsWith('Self-made: ')?r.name.slice(11).split('+'):null;r.folds=[0,1,2,3].map(j=>{const from=Math.floor(n*(.4+j*.15)),to=Math.floor(n*(.55+j*.15));let fn=r.fn;
+if(combo){const m={};for(let i=20;i<from-1;i++){const y=Y(i);if(y)(m[key(F[i],combo)]??={up:0,down:0})[y]++}fn=f=>{const v=m[key(f,combo)];if(!v||v.up+v.down<15)return 0;const p=v.up/(v.up+v.down);return p>.57?'up':p<.43?'down':0}}
+return score({fn},from,to)});r.good=r.folds.filter(x=>x.t>=10&&x.p>50).length}
 // Pick on the validation part, judge on the untouched test part.
 rules.sort((x,y)=>(y.val.t>=30?y.val.p:0)-(x.val.t>=30?x.val.p:0));return rules}
 function low(w,n){if(!n)return 0;const p=w/n,z=1.64;return 100*(p+z*z/2/n-z*Math.sqrt(p*(1-p)/n+z*z/4/n/n))/(1+z*z/n)}
