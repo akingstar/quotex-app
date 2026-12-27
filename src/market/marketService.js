@@ -1,0 +1,305 @@
+'use strict';
+
+const { ASSETS, getAsset, getTimeframe } = require('../config/assets');
+const { SyntheticSeries } = require('./candleStore');
+
+const MARKET_MODE = (process.env.MARKET_MODE || 'auto').toLowerCase();
+
+class MarketService {
+  constructor() {
+    // Map key: `${symbol}:${tf}:${mode}` -> { candles, source, lastLiveFetch, synthetic }
+    this.sessions = new Map();
+    this.tickerCache = new Map();
+    this.signalHistory = [];
+    this.maxHistory = 100;
+  }
+
+  getSessionKey(symbol, tf, mode = MARKET_MODE) {
+    return `${symbol}:${tf}:${mode}`;
+  }
+
+  /**
+   * Attempt to fetch live Binance klines with a tight timeout so offline runs never stall.
+   */
+  async fetchBinanceCandles(binanceSymbol, interval = '1m', limit = 200) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2400);
+    try {
+      const url = `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(
+        binanceSymbol
+      )}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) return null;
+      const raw = await res.json();
+      if (!Array.isArray(raw) || raw.length < 30) return null;
+
+      return raw.map((k) => ({
+        time: Math.floor(k[0] / 1000),
+        open: Number(k[1]),
+        high: Number(k[2]),
+        low: Number(k[3]),
+        close: Number(k[4]),
+        volume: Number(k[5])
+      }));
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Attempt to fetch recent daily FX reference rate from Frankfurter public API.
+   */
+  async fetchLiveFxSpot(base, quote) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2200);
+    try {
+      const url = `https://api.frankfurter.app/latest?from=${encodeURIComponent(
+        base
+      )}&to=${encodeURIComponent(quote)}`;
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const rate = data?.rates?.[quote];
+      return typeof rate === 'number' && rate > 0 ? rate : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async getOrCreateSession(symbol, tfLabel = '1m', requestedMode) {
+    const asset = getAsset(symbol) || ASSETS[0];
+    const tf = getTimeframe(tfLabel);
+    const mode = requestedMode || MARKET_MODE;
+    const key = this.getSessionKey(asset.symbol, tf.label, mode);
+
+    const existing = this.sessions.get(key);
+    if (existing) {
+      // Refresh live crypto candles periodically (every 15s) in live/auto mode
+      if (
+        asset.feedType === 'crypto' &&
+        mode !== 'sim' &&
+        Date.now() - existing.lastLiveFetch > 15000
+      ) {
+        const fresh = await this.fetchBinanceCandles(
+          asset.binanceSymbol,
+          tf.binanceInterval,
+          220
+        );
+        if (fresh) {
+          existing.candles = fresh;
+          existing.source = 'LIVE_BINANCE';
+          existing.lastLiveFetch = Date.now();
+        } else {
+          existing.lastLiveFetch = Date.now();
+        }
+      }
+      return { session: existing, asset, tf };
+    }
+
+    let candles = null;
+    let source = asset.feedType === 'otc' ? 'SIMULATED_OTC' : 'SIMULATED_FEED';
+
+    if (mode !== 'sim') {
+      if (asset.feedType === 'crypto') {
+        candles = await this.fetchBinanceCandles(
+          asset.binanceSymbol,
+          tf.binanceInterval,
+          220
+        );
+        if (candles) {
+          source = 'LIVE_BINANCE';
+        }
+      } else if (asset.feedType === 'forex' && asset.fxBase && asset.fxQuote) {
+        const spot = await this.fetchLiveFxSpot(asset.fxBase, asset.fxQuote);
+        const synth = new SyntheticSeries(
+          spot ? { ...asset, basePrice: spot } : asset,
+          tf.seconds,
+          220
+        );
+        candles = synth.candles;
+        source = spot ? 'LIVE_FX_ANCHORED' : 'SIMULATED_FEED';
+      }
+    }
+
+    if (!candles) {
+      const synth = new SyntheticSeries(asset, tf.seconds, 220);
+      candles = synth.candles;
+    }
+
+    const session = {
+      symbol: asset.symbol,
+      tf: tf.label,
+      mode,
+      candles,
+      source,
+      lastLiveFetch: Date.now()
+    };
+    this.sessions.set(key, session);
+    return { session, asset, tf };
+  }
+
+  /**
+   * Advance live micro-ticks for the active session (or active live chart)
+   * and update ticker overview for all assets.
+   */
+  tickSession(symbol, tfLabel = '1m', requestedMode) {
+    const asset = getAsset(symbol) || ASSETS[0];
+    const tf = getTimeframe(tfLabel);
+    const mode = requestedMode || MARKET_MODE;
+    const key = this.getSessionKey(asset.symbol, tf.label, mode);
+    const session = this.sessions.get(key);
+    if (!session) return null;
+
+    // For live Binance crypto candles, keep the latest live close synced with ticker if newer
+    if (session.source === 'LIVE_BINANCE') {
+      const cachedTicker = this.tickerCache.get(asset.symbol);
+      if (cachedTicker && cachedTicker.price) {
+        const last = session.candles[session.candles.length - 1];
+        const nowSec = Math.floor(Date.now() / 1000);
+        const intervalSec = tf.binanceInterval === '15m' ? 900 : tf.binanceInterval === '5m' ? 300 : 60;
+        const bucket = nowSec - (nowSec % intervalSec);
+        if (last && bucket > last.time) {
+          session.candles.push({
+            time: bucket,
+            open: last.close,
+            high: Math.max(last.close, cachedTicker.price),
+            low: Math.min(last.close, cachedTicker.price),
+            close: cachedTicker.price,
+            volume: Math.round(12 + Math.random() * 25)
+          });
+          if (session.candles.length > 500) session.candles.shift();
+        } else if (last) {
+          last.close = cachedTicker.price;
+          if (cachedTicker.price > last.high) last.high = cachedTicker.price;
+          if (cachedTicker.price < last.low) last.low = cachedTicker.price;
+        }
+      }
+      return session;
+    }
+
+    // Otherwise advance the active synthetic candle gently
+    if (!session.synthetic) {
+      const effectiveAsset =
+        asset.feedType === 'otc'
+          ? { ...asset, volatility: asset.volatility * 0.75 }
+          : { ...asset, volatility: asset.volatility * 0.65 };
+      session.synthetic = new SyntheticSeries(effectiveAsset, tf.seconds, 0);
+      session.synthetic.candles = session.candles;
+    }
+
+    session.synthetic.tick(Date.now());
+    return session;
+  }
+
+  /**
+   * Return snapshot of all assets for the watchlist sidebar
+   */
+  getWatchlist(mode = MARKET_MODE) {
+    return ASSETS.map((asset) => {
+      const cached = this.tickerCache.get(asset.symbol);
+      if (cached) {
+        return {
+          ...asset,
+          price: cached.price,
+          changePct: cached.changePct,
+          source: cached.source
+        };
+      }
+
+      // Pull from existing session or deterministic starting quote
+      const liveKey = this.getSessionKey(asset.symbol, '1m', mode);
+      const fallbackKey = this.getSessionKey(asset.symbol, '1m', 'auto');
+      const session = this.sessions.get(liveKey) || this.sessions.get(fallbackKey);
+      if (session && session.candles.length > 1) {
+        const last = session.candles[session.candles.length - 1];
+        const prev = session.candles[Math.max(0, session.candles.length - 60)];
+        const changePct = prev.close ? ((last.close - prev.close) / prev.close) * 100 : 0;
+        return {
+          ...asset,
+          price: last.close,
+          changePct: Number(changePct.toFixed(2)),
+          source: session.source
+        };
+      }
+
+      return {
+        ...asset,
+        price: asset.basePrice,
+        changePct: 0,
+        source: asset.feedType === 'otc' ? 'SIMULATED_OTC' : 'STANDBY'
+      };
+    });
+  }
+
+  /**
+   * Refresh live crypto ticker prices from Binance 24hr endpoint (single batched HTTP request)
+   */
+  async refreshLiveTickers() {
+    if (MARKET_MODE === 'sim') return;
+    const cryptoSymbols = ASSETS.filter((a) => a.feedType === 'crypto').map((a) => a.binanceSymbol);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2200);
+    try {
+      const url = `https://api.binance.com/api/v3/ticker/24hr?symbols=${encodeURIComponent(
+        JSON.stringify(cryptoSymbols)
+      )}`;
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) return;
+      const items = await res.json();
+      if (!Array.isArray(items)) return;
+
+      for (const item of items) {
+        const asset = getAsset(item.symbol);
+        if (!asset) continue;
+        this.tickerCache.set(asset.symbol, {
+          price: Number(item.lastPrice),
+          changePct: Number(Number(item.priceChangePercent).toFixed(2)),
+          source: 'LIVE_BINANCE'
+        });
+      }
+    } catch {
+      // Silent fallback: simulated watchlist quotes remain active
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  recordSignal(entry) {
+    // Avoid duplicate consecutive identical candle signal
+    const last = this.signalHistory[0];
+    if (
+      last &&
+      last.symbol === entry.symbol &&
+      last.timeframe === entry.timeframe &&
+      last.candleTime === entry.candleTime &&
+      last.strategy === entry.strategy
+    ) {
+      return last;
+    }
+    this.signalHistory.unshift(entry);
+    if (this.signalHistory.length > this.maxHistory) {
+      this.signalHistory.pop();
+    }
+    return entry;
+  }
+
+  updateSignalOutcome(id, outcome, exitPrice, pnl) {
+    const found = this.signalHistory.find((s) => s.id === id);
+    if (found) {
+      found.status = outcome;
+      found.exitPrice = exitPrice;
+      found.pnl = pnl;
+    }
+    return found || null;
+  }
+
+  getSignalHistory() {
+    return this.signalHistory;
+  }
+}
+
+module.exports = new MarketService();

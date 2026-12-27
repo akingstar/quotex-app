@@ -1,0 +1,251 @@
+'use strict';
+
+/**
+ * Supported trading assets across Live Crypto (Binance public API),
+ * Forex Reference Pairs, and Quotex-style OTC Synthetic Markets.
+ */
+const ASSETS = [
+  // Live Crypto (auto-connects to Binance public klines when online, falls back seamlessly to realistic simulation)
+  {
+    symbol: 'BTCUSDT',
+    name: 'BTC / USDT',
+    category: 'Crypto',
+    payout: 88,
+    basePrice: 94250,
+    volatility: 0.0014,
+    decimals: 2,
+    pipSize: 0.01,
+    binanceSymbol: 'BTCUSDT',
+    feedType: 'crypto'
+  },
+  {
+    symbol: 'ETHUSDT',
+    name: 'ETH / USDT',
+    category: 'Crypto',
+    payout: 86,
+    basePrice: 3420,
+    volatility: 0.0017,
+    decimals: 2,
+    pipSize: 0.01,
+    binanceSymbol: 'ETHUSDT',
+    feedType: 'crypto'
+  },
+  {
+    symbol: 'SOLUSDT',
+    name: 'SOL / USDT',
+    category: 'Crypto',
+    payout: 85,
+    basePrice: 198.4,
+    volatility: 0.0022,
+    decimals: 3,
+    pipSize: 0.001,
+    binanceSymbol: 'SOLUSDT',
+    feedType: 'crypto'
+  },
+  {
+    symbol: 'BNBUSDT',
+    name: 'BNB / USDT',
+    category: 'Crypto',
+    payout: 84,
+    basePrice: 645.5,
+    volatility: 0.0015,
+    decimals: 2,
+    pipSize: 0.01,
+    binanceSymbol: 'BNBUSDT',
+    feedType: 'crypto'
+  },
+  {
+    symbol: 'XRPUSDT',
+    name: 'XRP / USDT',
+    category: 'Crypto',
+    payout: 85,
+    basePrice: 2.385,
+    volatility: 0.0021,
+    decimals: 4,
+    pipSize: 0.0001,
+    binanceSymbol: 'XRPUSDT',
+    feedType: 'crypto'
+  },
+
+  // Forex Majors (live reference anchor + high-frequency microstructure ticks)
+  {
+    symbol: 'EURUSD',
+    name: 'EUR / USD',
+    category: 'Forex',
+    payout: 87,
+    basePrice: 1.0842,
+    volatility: 0.00035,
+    decimals: 5,
+    pipSize: 0.00001,
+    fxBase: 'EUR',
+    fxQuote: 'USD',
+    feedType: 'forex'
+  },
+  {
+    symbol: 'GBPUSD',
+    name: 'GBP / USD',
+    category: 'Forex',
+    payout: 86,
+    basePrice: 1.2715,
+    volatility: 0.00042,
+    decimals: 5,
+    pipSize: 0.00001,
+    fxBase: 'GBP',
+    fxQuote: 'USD',
+    feedType: 'forex'
+  },
+  {
+    symbol: 'USDJPY',
+    name: 'USD / JPY',
+    category: 'Forex',
+    payout: 86,
+    basePrice: 153.45,
+    volatility: 0.00048,
+    decimals: 3,
+    pipSize: 0.001,
+    fxBase: 'USD',
+    fxQuote: 'JPY',
+    feedType: 'forex'
+  },
+  {
+    symbol: 'AUDUSD',
+    name: 'AUD / USD',
+    category: 'Forex',
+    payout: 85,
+    basePrice: 0.6542,
+    volatility: 0.00045,
+    decimals: 5,
+    pipSize: 0.00001,
+    fxBase: 'AUD',
+    fxQuote: 'USD',
+    feedType: 'forex'
+  },
+
+  // Quotex-style OTC Markets (24/7 synthetic regime-switching price feed)
+  {
+    symbol: 'EURUSD_OTC',
+    name: 'EUR / USD (OTC)',
+    category: 'OTC',
+    payout: 91,
+    basePrice: 1.0851,
+    volatility: 0.00055,
+    decimals: 5,
+    pipSize: 0.00001,
+    feedType: 'otc'
+  },
+  {
+    symbol: 'GBPJPY_OTC',
+    name: 'GBP / JPY (OTC)',
+    category: 'OTC',
+    payout: 90,
+    basePrice: 195.12,
+    volatility: 0.00072,
+    decimals: 3,
+    pipSize: 0.001,
+    feedType: 'otc'
+  },
+  {
+    symbol: 'USDCHF_OTC',
+    name: 'USD / CHF (OTC)',
+    category: 'OTC',
+    payout: 89,
+    basePrice: 0.8835,
+    volatility: 0.00048,
+    decimals: 5,
+    pipSize: 0.00001,
+    feedType: 'otc'
+  },
+  {
+    symbol: 'GOLD_OTC',
+    name: 'GOLD (OTC)',
+    category: 'OTC',
+    payout: 92,
+    basePrice: 2668.4,
+    volatility: 0.00095,
+    decimals: 2,
+    pipSize: 0.01,
+    feedType: 'otc'
+  },
+  {
+    symbol: 'US100_OTC',
+    name: 'NASDAQ 100 (OTC)',
+    category: 'OTC',
+    payout: 90,
+    basePrice: 21245.5,
+    volatility: 0.0011,
+    decimals: 2,
+    pipSize: 0.01,
+    feedType: 'otc'
+  },
+  {
+    symbol: 'BTCUSD_OTC',
+    name: 'BTC / USD (OTC)',
+    category: 'OTC',
+    payout: 91,
+    basePrice: 94380,
+    volatility: 0.0018,
+    decimals: 2,
+    pipSize: 0.01,
+    feedType: 'otc'
+  }
+];
+
+const ASSET_MAP = new Map(ASSETS.map((a) => [a.symbol, a]));
+
+const TIMEFRAMES = {
+  '5s': { label: '5s', seconds: 5, binanceInterval: '1m' },
+  '15s': { label: '15s', seconds: 15, binanceInterval: '1m' },
+  '1m': { label: '1m', seconds: 60, binanceInterval: '1m' },
+  '5m': { label: '5m', seconds: 300, binanceInterval: '5m' },
+  '15m': { label: '15m', seconds: 900, binanceInterval: '15m' }
+};
+
+const STRATEGIES = {
+  balanced: {
+    id: 'balanced',
+    name: 'Balanced Ensemble',
+    description: 'Weighted confluence of Trend, Momentum, Volatility, and Candlestick Patterns.'
+  },
+  trend: {
+    id: 'trend',
+    name: 'Trend Following',
+    description: 'Prioritizes EMA ribbon alignment, MACD trend continuation, and ADX strength.'
+  },
+  reversal: {
+    id: 'reversal',
+    name: 'Mean Reversion',
+    description: 'Targets RSI/Stochastic exhaustion, Bollinger Band extremes, and reversal candlesticks.'
+  },
+  video: {
+    id: 'video',
+    name: 'Video Price Action',
+    description: 'Levels, breakout or rejection, then wait for one extra candle. 1m.'
+  },
+  scalping: {
+    id: 'scalping',
+    name: 'Fast Scalping',
+    description: 'Sensitive micro-momentum tuned for short expiries (5s–1m) with rapid pattern triggers.'
+  }
+};
+
+function getAsset(symbol) {
+  if (!symbol) return ASSETS[0];
+  return ASSET_MAP.get(String(symbol).toUpperCase()) || null;
+}
+
+function getTimeframe(tf) {
+  return TIMEFRAMES[tf] || TIMEFRAMES['1m'];
+}
+
+function getStrategy(id) {
+  return STRATEGIES[id] || STRATEGIES.balanced;
+}
+
+module.exports = {
+  ASSETS,
+  TIMEFRAMES,
+  STRATEGIES,
+  getAsset,
+  getTimeframe,
+  getStrategy
+};
