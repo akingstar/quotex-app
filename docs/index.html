@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Q-Predict Pro — Quotex Market Signal & Prediction Terminal</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M3 17L9 11L13 15L21 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M16 7H21V12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Q-Predict <span class="badge-pro">PRO</span></div>
+          <div class="brand-sub">Quantitative Market Prediction Terminal</div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="control-group">
+          <label for="feedModeSelect">Feed</label>
+          <select id="feedModeSelect" class="select-compact">
+            <option value="auto">Auto (Live + Fallback)</option>
+            <option value="sim">OTC Simulator</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="strategySelect">Strategy</label>
+          <select id="strategySelect" class="select-compact">
+            <option value="balanced">Balanced Ensemble</option>
+            <option value="trend">Trend Following</option>
+            <option value="reversal">Mean Reversion</option>
+            <option value="scalping">Fast Scalping</option>
+            <option value="video">Video Price Action</option>
+          </select>
+        </div>
+
+        <button id="soundToggleBtn" class="icon-btn" title="Toggle Signal Audio Alerts" aria-pressed="false">
+          <span id="soundIcon">🔇</span>
+          <span class="btn-label">Alerts</span>
+        </button>
+
+        <div class="wallet-pill" title="Paper Trading Virtual Balance">
+          <span class="wallet-label">DEMO</span>
+          <span id="demoBalanceTop" class="wallet-value">$10,000.00</span>
+        </div>
+
+        <div id="connectionBadge" class="conn-badge connecting">
+          <span class="dot"></span>
+          <span id="connectionText">Connecting...</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Trading Workspace -->
+    <main class="workspace">
+      <!-- Left Sidebar: Market Watchlist -->
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <input id="assetSearch" type="search" placeholder="Search pair (BTC, EUR, OTC)..." class="search-input" />
+          <div class="category-tabs" role="tablist">
+            <button class="cat-tab active" data-cat="All">All</button>
+            <button class="cat-tab" data-cat="Crypto">Crypto</button>
+            <button class="cat-tab" data-cat="Forex">Forex</button>
+            <button class="cat-tab" data-cat="OTC">OTC</button>
+          </div>
+        </div>
+        <div id="watchlist" class="watchlist" role="listbox" aria-label="Market Assets"></div>
+      </aside>
+
+      <!-- Center Stage: Instrument Header, Interactive Candlestick Chart & Analysis Tabs -->
+      <section class="center-stage">
+        <!-- Instrument & Chart Toolbar -->
+        <div class="chart-header">
+          <div class="instrument-meta">
+            <div class="pair-row">
+              <h1 id="activeAssetName" class="pair-name">BTC / USDT</h1>
+              <span id="activeCategoryTag" class="pill pill-neutral">Crypto</span>
+              <span id="feedSourceTag" class="pill pill-info">INITIALIZING</span>
+            </div>
+            <div class="price-row">
+              <span id="livePrice" class="live-price">--</span>
+              <span id="priceChange" class="price-change neutral">0.00%</span>
+              <span class="payout-chip">Payout <strong id="activePayout">88%</strong></span>
+            </div>
+          </div>
+
+          <div class="chart-toolbar">
+            <div class="tf-group" id="timeframeGroup" role="group" aria-label="Timeframe">
+              <button class="tf-btn" data-tf="5s">5s</button>
+              <button class="tf-btn" data-tf="15s">15s</button>
+              <button class="tf-btn active" data-tf="1m">1m</button>
+              <button class="tf-btn" data-tf="5m">5m</button>
+              <button class="tf-btn" data-tf="15m">15m</button>
+            </div>
+
+            <div class="overlay-toggles">
+              <label class="chip-toggle"><input type="checkbox" id="toggleEma" checked /><span>EMA</span></label>
+              <label class="chip-toggle"><input type="checkbox" id="toggleBB" checked /><span>BB</span></label>
+              <label class="chip-toggle"><input type="checkbox" id="toggleSR" checked /><span>S/R</span></label>
+              <label class="chip-toggle"><input type="checkbox" id="toggleMarkers" checked /><span>Signals</span></label>
+              <button id="resetZoomBtn" class="mini-btn" title="Reset Chart Zoom">Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Canvas Candlestick Chart -->
+        <div class="chart-container" id="chartContainer">
+          <canvas id="priceChart"></canvas>
+          <div id="chartTooltip" class="chart-tooltip hidden"></div>
+          <div class="chart-countdown-overlay">
+            <span class="cd-label">Bar Close</span>
+            <span id="barCountdown" class="cd-value">--:--</span>
+          </div>
+        </div>
+
+        <!-- Bottom Analysis Workspace Tabs -->
+        <div class="bottom-panel">
+          <div class="tab-bar" role="tablist">
+            <button class="tab-btn active" data-tab="indicators">Indicators & Signal Log</button>
+            <button class="tab-btn" data-tab="backtest">Strategy Backtester</button>
+            <button class="tab-btn" data-tab="custom">Custom Candle / CSV Analyzer</button>
+            <button class="tab-btn" data-tab="paper">Paper Trade & Risk Calc</button>
+          </div>
+
+          <!-- Tab 1: Indicators Matrix & Signal Log -->
+          <div class="tab-pane active" id="tab-indicators">
+            <div class="indicators-grid" id="indicatorCards">
+              <!-- Populated dynamically -->
+            </div>
+
+            <div class="subpanel-header">
+              <h3>Auto-Detected Signal Log</h3>
+              <div class="log-stats" id="signalLogStats">0 signals tracked</div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Asset</th>
+                    <th>TF</th>
+                    <th>Strategy</th>
+                    <th>Signal</th>
+                    <th>Conf.</th>
+                    <th>Entry</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="signalLogBody">
+                  <tr><td colspan="8" class="empty-cell">Waiting for high-confluence CALL or PUT signals...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab 2: Walk-Forward Strategy Backtester -->
+          <div class="tab-pane" id="tab-backtest">
+            <div class="backtest-controls">
+              <div class="field">
+                <label for="btBars">History Bars</label>
+                <input id="btBars" type="number" min="120" max="800" value="360" />
+              </div>
+              <div class="field">
+                <label for="btExpiry">Expiry (Bars)</label>
+                <input id="btExpiry" type="number" min="1" max="10" value="1" />
+              </div>
+              <div class="field">
+                <label for="btPayout">Payout (%)</label>
+                <input id="btPayout" type="number" min="50" max="100" value="88" />
+              </div>
+              <div class="field">
+                <label for="btMinConf">Min Confidence (%)</label>
+                <input id="btMinConf" type="number" min="50" max="90" value="62" />
+              </div>
+              <div class="field">
+                <label for="btStake">Stake ($)</label>
+                <input id="btStake" type="number" min="1" max="1000" value="10" />
+              </div>
+              <button id="runBacktestBtn" class="btn-primary">Run Walk-Forward Backtest</button>
+            </div>
+
+            <div id="backtestResults" class="backtest-results hidden">
+              <div class="bt-kpi-grid" id="btKpiGrid"></div>
+              <div class="equity-chart-box">
+                <div class="equity-title">Walk-Forward Equity Curve ($1,000 Start)</div>
+                <canvas id="equityChart" height="140"></canvas>
+              </div>
+              <div class="table-wrap compact-table">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Signal</th>
+                      <th>Conf.</th>
+                      <th>Entry</th>
+                      <th>Exit</th>
+                      <th>Outcome</th>
+                      <th>P&amp;L</th>
+                    </tr>
+                  </thead>
+                  <tbody id="btTradesBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div id="backtestPlaceholder" class="empty-state">
+              Configure parameters above and click <strong>Run Walk-Forward Backtest</strong> to evaluate strictly causal historical signal accuracy on the active pair.
+            </div>
+          </div>
+
+          <!-- Tab 3: Custom OHLCV / CSV Analyzer -->
+          <div class="tab-pane" id="tab-custom">
+            <div class="custom-grid">
+              <div class="custom-input-col">
+                <p class="helper-text">
+                  Paste <strong>close prices</strong> (one per line or comma-separated) or <strong>OHLCV CSV rows</strong> (<code>open,high,low,close,volume</code>) — minimum 30 bars.
+                </p>
+                <textarea id="customDataInput" rows="7" placeholder="Paste prices or CSV here..."></textarea>
+                <div class="custom-actions">
+                  <button id="loadSampleBtn" class="btn-secondary">Load Sample Dataset</button>
+                  <button id="analyzeCustomBtn" class="btn-primary">Analyze Custom Data</button>
+                </div>
+              </div>
+              <div class="custom-output-col" id="customOutput">
+                <div class="empty-state">Submit at least 30 historical candles to generate an instant offline prediction without live feed dependency.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: Paper Trading & Risk Calculator -->
+          <div class="tab-pane" id="tab-paper">
+            <div class="paper-grid">
+              <div class="paper-card">
+                <h4>Quick Paper Execution (Demo Balance)</h4>
+                <div class="paper-row">
+                  <div class="field">
+                    <label for="paperStake">Trade Amount ($)</label>
+                    <input id="paperStake" type="number" min="1" max="10000" value="50" />
+                  </div>
+                  <div class="field">
+                    <label for="paperExpiryBars">Expiry (Candles)</label>
+                    <select id="paperExpiryBars">
+                      <option value="1">1 Candle</option>
+                      <option value="2">2 Candles</option>
+                      <option value="3">3 Candles</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="paper-btn-row">
+                  <button id="paperCallBtn" class="btn-call">▲ CALL (UP)</button>
+                  <button id="paperPutBtn" class="btn-put">▼ PUT (DOWN)</button>
+                  <button id="resetDemoBtn" class="btn-secondary">Reset $10k</button>
+                </div>
+                <div class="subpanel-header" style="margin-top: 12px;">
+                  <h3>Open & Recent Demo Trades</h3>
+                  <span id="paperWinRate" class="log-stats">0W / 0L</span>
+                </div>
+                <div class="table-wrap compact-table">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Pair</th>
+                        <th>Dir</th>
+                        <th>Stake</th>
+                        <th>Entry</th>
+                        <th>Result</th>
+                      </tr>
+                    </thead>
+                    <tbody id="paperTradesBody">
+                      <tr><td colspan="5" class="empty-cell">No paper trades placed yet.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="paper-card">
+                <h4>Position Sizing & Risk Calculator</h4>
+                <div class="field">
+                  <label for="rmBalance">Account Balance ($)</label>
+                  <input id="rmBalance" type="number" value="1000" min="10" />
+                </div>
+                <div class="paper-row">
+                  <div class="field">
+                    <label for="rmRiskPct">Risk Per Trade (%)</label>
+                    <input id="rmRiskPct" type="number" value="2" min="0.5" max="20" step="0.5" />
+                  </div>
+                  <div class="field">
+                    <label for="rmPayout">Broker Payout (%)</label>
+                    <input id="rmPayout" type="number" value="85" min="50" max="98" />
+                  </div>
+                </div>
+                <div class="rm-summary" id="rmSummary">
+                  <!-- Filled dynamically -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Panel: Core Prediction Signal HUD -->
+      <aside class="signal-hud">
+        <div class="hud-card signal-hero" id="signalHeroCard">
+          <div class="hud-top-row">
+            <span class="hud-title">AI QUANT SIGNAL</span>
+            <span id="hudStrategyTag" class="pill pill-neutral">BALANCED</span>
+          </div>
+
+          <!-- Animated SVG Confidence Gauge -->
+          <div class="confidence-ring-wrap">
+            <svg class="confidence-ring" viewBox="0 0 140 140">
+              <circle class="ring-bg" cx="70" cy="70" r="58"></circle>
+              <circle id="ringProgress" class="ring-fg" cx="70" cy="70" r="58" stroke-dasharray="364.42" stroke-dashoffset="182.21"></circle>
+            </svg>
+            <div class="ring-center">
+              <div id="signalDirectionLabel" class="signal-dir neutral">WAIT</div>
+              <div id="signalConfidencePct" class="signal-conf">50%</div>
+              <div id="signalSubDir" class="signal-sub">ANALYZING</div>
+            </div>
+          </div>
+
+          <!-- CALL vs PUT Probability Split Bar -->
+          <div class="prob-split">
+            <div class="prob-labels">
+              <span class="prob-call">CALL <strong id="probCallVal">50%</strong></span>
+              <span class="prob-put"><strong id="probPutVal">50%</strong> PUT</span>
+            </div>
+            <div class="prob-track">
+              <div id="probCallBar" class="prob-fill-call" style="width: 50%"></div>
+            </div>
+          </div>
+
+          <div class="meta-strip">
+            <div class="meta-item">
+              <span class="meta-k">Risk</span>
+              <span id="hudRisk" class="meta-v">MEDIUM</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-k">Expiry</span>
+              <span id="hudExpiry" class="meta-v">1m – 2m</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-k">Confluence</span>
+              <span id="hudConfluence" class="meta-v">0/4</span>
+            </div>
+          </div>
+
+          <button id="analyzeNowBtn" class="btn-primary full-width">⚡ Refresh Signal Analysis</button>
+        </div>
+
+        <!-- Factor Breakdown -->
+        <div class="hud-card">
+          <div class="hud-section-title">Factor Confluence</div>
+          <div class="factor-list" id="factorList">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Detected Patterns & Reasoning -->
+        <div class="hud-card">
+          <div class="hud-section-title">Candlestick Patterns</div>
+          <div id="patternsBox" class="patterns-box">
+            <span class="muted-note">Scanning latest bars...</span>
+          </div>
+
+          <div class="hud-section-title" style="margin-top: 12px;">Signal Reasoning</div>
+          <ul id="reasonsList" class="reasons-list">
+            <li>Initializing market ensemble engine...</li>
+          </ul>
+        </div>
+
+        <div class="disclaimer-box">
+          <strong>Educational & Simulation Notice:</strong> Technical analysis signals and backtests are probabilistic estimates for educational & demo testing only. Never risk funds you cannot afford to lose.
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="js/chart.js"></script>
+  <script src="js/engine.bundle.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
