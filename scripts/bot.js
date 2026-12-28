@@ -16,6 +16,9 @@ try { cfg = require('./config.json'); } catch {}
 const DAYS = Math.min(30, Math.max(1, Number(cfg.days) || 7));
 const MIN = Math.max(BE, Number(cfg.minBacktest) || 0);
 const KEEP = DAYS * 1440;
+const HB = path.join(__dirname, '../docs/data/heartbeat.json');
+let scans = 0;
+const beat = () => fs.writeFileSync(HB, JSON.stringify({ at: Date.now(), scans, records: log.length, days: DAYS, minBacktest: MIN }));
 const save = () => fs.writeFileSync(FILE, JSON.stringify(log.slice(-5000)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const get = async (u) => {
@@ -90,11 +93,12 @@ async function scan(bar) {
   for (const s of PAIRS) await candles(s).catch((e) => console.log(s, e.message));
   while (Date.now() < end) {
     await sleep(60000 - (Date.now() % 60000) + 1500);
-    try { await settle(); await scan(Math.floor(Date.now() / 60000) * 60); save(); }
+    try { await settle(); await scan(Math.floor(Date.now() / 60000) * 60); scans++; save(); beat(); }
     catch (e) { console.log(e.message); }
     console.log('records', log.length);
   }
   await sleep(65000);
   await settle();
   save();
+  beat();
 })().catch((e) => { console.error(e); process.exit(1); });

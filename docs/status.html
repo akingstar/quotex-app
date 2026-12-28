@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Health</title>
+<style>body{font-family:system-ui;background:#0b0718;color:#f1f5f9;margin:auto;max-width:820px;padding:12px}.c{background:#1d1539;border:1px solid #3b2d6b;border-radius:12px;padding:12px;margin:10px 0}.ok{color:#22d3a6}.bad{color:#ff5c7a}.warn{color:#f59e0b}a{color:#22d3ee}li{margin:4px 0}</style></head><body>
+<h2>AI Health: kya sach mein seekh raha hai?</h2><a href="./">Main</a> · <a href="history.html">History</a> · <a href="top3.html">Top 3</a>
+<div class="c"><b>Seekhne ka jawab</b><div id="verdict">Jaanch ho rahi hai...</div></div>
+<div class="c"><b>Bot (GitHub)</b><ul id="bot"></ul></div>
+<div class="c"><b>Is phone ki jaanch</b><ul id="dev"></ul></div>
+<div class="c"><b>Band kiye hue rules</b><div id="off"></div></div>
+<script src="js/paper.js"></script>
+<script>
+const $=i=>document.getElementById(i),li=(t,c='')=>`<li class="${c}">${t}</li>`;
+async function js(u){const r=await fetch(u+'?'+Date.now());if(!r.ok)throw Error(r.status);return r.json()}
+(async()=>{let recs=[],hb=null;
+try{recs=await js('data/bot.json')}catch{}
+try{hb=await js('data/heartbeat.json')}catch{}
+const settled=recs.filter(x=>x.res==='WIN'||x.res==='LOSS'),unv=recs.filter(x=>x.res==='UNVERIFIED').length,pend=recs.filter(x=>!x.res).length,pay=85,be=10000/(100+pay);
+const ageMin=hb?(Date.now()-hb.at)/60000:null;
+$('bot').innerHTML=[
+ hb?li(`Aakhri chakkar: ${Math.round(ageMin)} minute pehle (${new Date(hb.at).toLocaleString()}), ${hb.scans} scan, ${hb.days} din ki history, min backtest ${hb.minBacktest}%`,ageMin>90?'bad':'ok'):li('Heartbeat file abhi nahi mili. Bot ka naya code push karke ek run chalana hoga.','warn'),
+ ageMin>90?li('Bot 90 minute se zyada se ruka hua lagta hai. GitHub Actions tab mein dekho.','bad'):'',
+ li(`Total records ${recs.length}, settled ${settled.length}, UNVERIFIED ${unv}, pending ${pend}`),
+ recs.length&&unv/recs.length>.2?li('UNVERIFIED 20% se zyada: settlement price milne mein dikkat.','bad'):''].join('');
+const s=stats(recs.filter(x=>x.kind==='live'||!x.kind),pay),t=trend(recs);
+let v;
+if(settled.length<100) v=`<span class="warn">Abhi nahi bataya ja sakta.</span> Settled result ${settled.length}/100. Isse kam par "seekha ya nahi" kehna jhooth hoga.`;
+else if(!t.ok) v='Data kam.';
+else v=`Pehle aadhe settled: ${t.first.toFixed(1)}% jeete. Baad ke aadhe: ${t.second.toFixed(1)}%. `+(t.clear?(t.second>t.first?'<span class="ok">Farq saaf hai: behtar hua.</span>':'<span class="bad">Farq saaf hai: kharab hua.</span>'):'<span class="warn">Farq itna chhota hai ki kismat bhi ho sakta hai. Seekhna saabit nahi.</span>');
+v+=`<br>Total win ${s.rate==null?'-':s.rate.toFixed(1)}%, break-even ${be.toFixed(1)}%.`+(s.rate!=null&&s.rate<be?' <span class="bad">Abhi nuksaan wali strategy hai.</span>':'');
+$('verdict').innerHTML=v;
+const off=lessons(recs.map(x=>({...x,kind:'live'})),be);
+$('off').innerHTML=off.length?off.map(o=>`${o.rule}, ${o.dur}s, ${o.regime}: ${o.w}/${o.n} jeeta`).join('<br>'):'Abhi koi rule band nahi hua (kisi ke 20 settled result ek halat mein nahi bane, ya sab theek hain).';
+// device checks
+const dev=[];
+try{await new Promise((res,rej)=>{const q=indexedDB.open('healthcheck',1);q.onupgradeneeded=()=>q.result.createObjectStore('t');q.onerror=()=>rej(q.error);q.onsuccess=()=>{const d=q.result,x=d.transaction('t','readwrite');x.objectStore('t').put(1,'k');x.oncomplete=()=>{d.close();res()};x.onerror=()=>rej(x.error)}});dev.push(li('Phone ka storage (IndexedDB): theek','ok'))}catch(e){dev.push(li('Phone ka storage fail: '+(e&&e.message||e)+'. Private/incognito tab ya browser data block ho sakta hai. Isi wajah se AI Lab record nahi bachta.','bad'))}
+try{const q=await navigator.storage.estimate();dev.push(li(`Storage use ${(q.usage/1e6).toFixed(1)} MB / ${(q.quota/1e6).toFixed(0)} MB`))}catch{}
+try{const r=await fetch('https://data-api.binance.vision/api/v3/time',{signal:AbortSignal.timeout(6000)});dev.push(li(r.ok?'Binance data: pahunch raha hai':'Binance ne error diya: '+r.status,r.ok?'ok':'bad'))}catch(e){dev.push(li('Binance data nahi khul raha (network ya block).','bad'))}
+await new Promise(res=>{let done=false;const w=new WebSocket('wss://data-stream.binance.vision/ws/btcusdt@aggTrade'),f=ok=>{if(done)return;done=true;try{w.close()}catch{};dev.push(li(ok?'Live WebSocket: chal raha hai':'Live WebSocket nahi juda (live signal kamzor ho sakte hain).',ok?'ok':'warn'));res()};w.onmessage=()=>f(true);w.onerror=()=>f(false);setTimeout(()=>f(false),6000)});
+dev.push(li('Notification: '+('Notification' in window?Notification.permission:'browser mein nahi')));
+$('dev').innerHTML=dev.join('')})();
+</script></body></html>

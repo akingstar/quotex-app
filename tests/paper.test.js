@@ -57,3 +57,11 @@ test('group stats count only settled rows per group', () => {
   assert.strictEqual(g.find((x) => x.name === 'A').n, 2);
   assert.strictEqual(g.find((x) => x.name === 'B').n, 1);
 });
+test('learning trend needs 100 settled and says unclear for small differences', () => {
+  const mk = (n, winRate, start) => Array.from({ length: n }, (_, i) => ({ kind: 'live', at: start + i, res: i / n < winRate ? 'WIN' : 'LOSS' }));
+  assert.strictEqual(P.trend(mk(50, 0.5, 0)).ok, false);
+  const same = [...mk(100, 0.5, 0), ...mk(100, 0.52, 1000)];
+  assert.strictEqual(P.trend(same).clear, false);
+  const big = [...mk(300, 0.4, 0), ...mk(300, 0.7, 1000)];
+  assert.strictEqual(P.trend(big).clear, true);
+});

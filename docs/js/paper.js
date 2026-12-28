@@ -83,4 +83,15 @@ function groupStats(list, key, pay) {
   for (const x of list) (g[x[key] ?? '-'] ??= []).push(x);
   return Object.entries(g).map(([name, v]) => ({ name, ...stats(v, pay) })).filter((v) => v.n > 0).sort((a, b) => b.n - a.n);
 }
-if (typeof module !== 'undefined') module.exports = { recKey, priceAt, maxAge, isStale, isLate, result, calibrate, brier, stats, strictLow, lessons, isOff, curve, verifiedRank, groupStats };
+// Is the live win rate better in the later half than the earlier half? Needs >= 100 settled.
+function trend(list) {
+  const d = list.filter(done).sort((a, b) => (a.at || a.bar) - (b.at || b.bar));
+  if (d.length < 100) return { ok: false, n: d.length };
+  const h = Math.floor(d.length / 2), a = d.slice(0, h), b = d.slice(h);
+  const rate = (v) => (100 * v.filter((x) => x.res === 'WIN').length) / v.length;
+  const lo = (v) => strictLow(v.filter((x) => x.res === 'WIN').length, v.length, 1.96);
+  const hi = (v) => 100 - strictLow(v.filter((x) => x.res === 'LOSS').length, v.length, 1.96);
+  const r1 = rate(a), r2 = rate(b);
+  return { ok: true, n: d.length, first: r1, second: r2, clear: lo(b) > hi(a) || hi(b) < lo(a) };
+}
+if (typeof module !== 'undefined') module.exports = { recKey, priceAt, maxAge, isStale, isLate, result, calibrate, brier, stats, strictLow, lessons, isOff, curve, verifiedRank, groupStats, trend };
