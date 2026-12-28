@@ -103,6 +103,13 @@
         const pr = el.querySelector('.watch-price');
         const txt = a.price === 1 ? '…' : fmtPrice(a.price, a.decimals);
         if (pr && pr.textContent !== txt) pr.textContent = txt;
+        const ch = el.querySelector('.watch-chg');
+        if (ch) {
+          const c = Number(a.changePct || 0);
+          const ctxt = `${c > 0 ? '+' : ''}${c.toFixed(2)}%`;
+          if (ch.textContent !== ctxt) ch.textContent = ctxt;
+          ch.className = 'watch-chg ' + (c > 0 ? 'up' : c < 0 ? 'down' : '');
+        }
       });
       return;
     }
@@ -134,7 +141,6 @@
         const sym = el.getAttribute('data-symbol');
         if (sym && sym !== state.selectedAsset) {
           state.selectedAsset = sym;
-          state.loggedCandleSignals.clear();
           if (state.chart) state.chart.clearMarkers();
           renderWatchlist();
           syncActiveAssetHeader();
@@ -458,7 +464,7 @@
     const settled = state.signalLog.filter((s) => s.status === 'WIN' || s.status === 'LOSS');
     const wins = settled.filter((s) => s.status === 'WIN').length;
     const wr = settled.length > 0 ? ((wins / settled.length) * 100).toFixed(1) : '--';
-    $('signalLogStats').textContent = `${state.signalLog.length} tracked · Win Rate: ${wr}%`;
+    $('signalLogStats').textContent = `${state.signalLog.length} tracked · ${settled.length} settled · Win Rate: ${wr}%${settled.length < 30 ? ' (kam data, bharosa mat karo)' : ''}`;
 
     if (state.signalLog.length === 0) {
       tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">Waiting for high-confluence CALL or PUT signals (≥65% confidence)...</td></tr>';
@@ -505,11 +511,14 @@
       const end = (s.candleTime + secs[s.timeframe]) * 1000 - 1;
       let exitPrice = null;
       try {
-        const r = await fetch(`https://data-api.binance.vision/api/v3/aggTrades?symbol=${s.symbol}&startTime=${end - 60000}&endTime=${end}&limit=1000`).then((x) => x.json());
-        if (Array.isArray(r) && r.length && r.length < 1000) exitPrice = Number(r[r.length - 1].p);
-        else if (Array.isArray(r) && r.length) {
-          const near = await fetch(`https://data-api.binance.vision/api/v3/aggTrades?symbol=${s.symbol}&startTime=${end - 1000}&endTime=${end}&limit=1000`).then((x) => x.json());
-          if (near.length && near.length < 1000) exitPrice = Number(near[near.length - 1].p);
+        for (const span of [1000, 5000]) {
+          const r = await fetch(`https://data-api.binance.vision/api/v3/aggTrades?symbol=${s.symbol}&startTime=${end - span}&endTime=${end}&limit=1000`).then((x) => x.json());
+          if (Array.isArray(r) && r.length && r.length < 1000) { exitPrice = Number(r[r.length - 1].p); break; }
+          if (Array.isArray(r) && r.length === 1000) {
+            // very busy second: look at the last 100 ms
+            const q = await fetch(`https://data-api.binance.vision/api/v3/aggTrades?symbol=${s.symbol}&startTime=${end - 100}&endTime=${end}&limit=1000`).then((x) => x.json());
+            if (Array.isArray(q) && q.length && q.length < 1000) { exitPrice = Number(q[q.length - 1].p); break; }
+          }
         }
       } catch {
         continue; // network problem: try again later
@@ -828,7 +837,6 @@
         document.querySelectorAll('.tf-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         state.timeframe = btn.getAttribute('data-tf') || '1m';
-        state.loggedCandleSignals.clear();
         if (state.chart) state.chart.clearMarkers();
         startStream();
       });

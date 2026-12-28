@@ -29,3 +29,9 @@ test('watchlist never shows simulated prices as live', () => {
   const list = svc.getWatchlist('sim');
   for (const a of list) if (a.source === 'SIMULATED_FEED' || a.source === 'SIMULATED') assert.strictEqual(a.price, 1);
 });
+test('layout uses named grid areas and signal log shows settled count', () => {
+  const css = require('fs').readFileSync(require('path').join(__dirname, '../public/css/styles.css'), 'utf8');
+  assert.ok(css.includes('grid-template-areas: "side center hud"'));
+  const app = require('fs').readFileSync(require('path').join(__dirname, '../public/js/app.js'), 'utf8');
+  assert.ok(app.includes('settled · Win Rate'));
+});

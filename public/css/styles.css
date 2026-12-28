@@ -1161,3 +1161,25 @@ body { background: radial-gradient(900px 500px at 50% -100px,#3b1a6e,var(--bg-ro
 .topnav { display:flex; gap:6px; justify-content:center; padding:6px; }
 .topnav a { flex:1; max-width:140px; text-align:center; font-size:12px; padding:6px 8px; border-radius:999px; background:var(--bg-card,#1d1539); border:1px solid var(--border,rgba(167,139,250,.3)); color:#c4b5fd; text-decoration:none; }
 .topnav a:hover { background:linear-gradient(135deg,#a855f7,#22d3ee); color:#fff; }
+
+/* Layout by named areas, so DOM order cannot break it. Desktop: pairs | chart | signal. */
+.sidebar { grid-area: side; min-width: 0; }
+.center-stage { grid-area: center; min-width: 0; }
+.signal-hud { grid-area: hud; min-width: 0; }
+@media (min-width: 1101px) {
+  .workspace { display: grid; grid-template-columns: 260px minmax(0, 1fr) 330px; grid-template-areas: "side center hud"; align-items: start; }
+  .sidebar, .signal-hud { position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow-y: auto; }
+  .signal-hud { display: block; grid-column: auto; }
+}
+@media (min-width: 821px) and (max-width: 1100px) {
+  .workspace { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-areas: "side center" "hud hud"; align-items: start; }
+  .sidebar { max-height: 70vh; overflow-y: auto; }
+  .signal-hud { grid-column: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+}
+@media (max-width: 820px) {
+  .workspace { display: flex; flex-direction: column; }
+  .center-stage { order: 1; }
+  .signal-hud { order: 2; }
+  .sidebar { order: 3; max-height: 340px; overflow-y: auto; }
+  #priceChart { min-height: 300px; }
+}
