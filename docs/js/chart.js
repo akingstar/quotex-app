@@ -5,6 +5,28 @@
  * Zero external dependencies. Supports wheel zoom, drag pan, hover crosshair,
  * EMA 9/21/50, Bollinger Bands, Support/Resistance zones, Volume bars & Signal markers.
  */
+// Names a candle from its shape only. Colors: green = bullish, red = bearish, grey = indecision.
+function classifyCandle(prev, c, avg) {
+  const range = c.high - c.low;
+  if (!(range > 0)) return null;
+  const body = Math.abs(c.close - c.open), top = Math.max(c.open, c.close), bot = Math.min(c.open, c.close);
+  const upper = c.high - top, lower = bot - c.low, bull = c.close >= c.open;
+  if (prev) {
+    const pb = Math.abs(prev.close - prev.open), pTop = Math.max(prev.open, prev.close), pBot = Math.min(prev.open, prev.close);
+    if (pb > 0 && body > pb && bot <= pBot && top >= pTop && (prev.close >= prev.open) !== bull)
+      return { tag: bull ? 'E+' : 'E-', name: bull ? 'Bullish Engulfing' : 'Bearish Engulfing', bias: bull ? 'up' : 'down', text: 'Pichli candle ko poora dhak liya: ulte palatne ka ishara.' };
+  }
+  if (body >= 0.9 * range && range >= 0.8 * avg)
+    return { tag: 'M', name: bull ? 'Bullish Marubozu' : 'Bearish Marubozu', bias: bull ? 'up' : 'down', text: 'Bina wick ki mazboot candle: ek taraf ka zor.' };
+  if (body > 0.1 * range && lower >= 2 * body && upper <= 0.3 * range)
+    return { tag: 'H', name: 'Hammer', bias: 'up', text: 'Neeche se kharidaar aaye: neeche rukne ka ishara (support par zyada kaam ka).' };
+  if (body > 0.1 * range && upper >= 2 * body && lower <= 0.3 * range)
+    return { tag: 'S', name: 'Shooting Star', bias: 'down', text: 'Upar se bechne wale aaye: upar rukne ka ishara (resistance par zyada kaam ka).' };
+  if (body <= 0.1 * range)
+    return { tag: 'D', name: 'Doji', bias: 'flat', text: 'Dono taraf ka zor barabar: faisla nahi hua, intezaar.' };
+  return null;
+}
+
 class CandlestickChart {
   constructor(canvas, tooltipEl) {
     this.canvas = canvas;
@@ -20,9 +42,11 @@ class CandlestickChart {
       showEma: true,
       showBB: true,
       showSR: true,
-      showMarkers: true
+      showMarkers: true,
+      showPatterns: true
     };
 
+    this.onInfo = null; // called with a plain-language description of the hovered / last candle
     this.visibleCount = 72;
     this.offsetFromEnd = 0; // 0 = pinned to latest bar
     this.hoverIndex = null;
@@ -336,6 +360,7 @@ class CandlestickChart {
     }
 
     // 4. Candlesticks
+    this._avgRange = slice.reduce((a, k) => a + (k.high - k.low), 0) / Math.max(1, slice.length);
     for (let i = 0; i < slice.length; i++) {
       const c = slice[i];
       const x = xAt(i);
@@ -360,6 +385,20 @@ class CandlestickChart {
       const bh = Math.max(1.5, Math.abs(yClose - yOpen));
       ctx.fillStyle = color;
       ctx.fillRect(x - bodyW / 2, top, bodyW, bh);
+
+      // Candle name tag (D, H, S, M, E+, E-)
+      if (this.options.showPatterns) {
+        const info = classifyCandle(slice[i - 1], c, this._avgRange || 0);
+        if (info) {
+          ctx.save();
+          ctx.font = 'bold 9px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = info.bias === 'up' ? '#22d3a6' : info.bias === 'down' ? '#ff5c7a' : '#94a3b8';
+          const below = info.bias === 'up';
+          ctx.fillText(info.tag, x, below ? yLow + 21 : yHigh - 20);
+          ctx.restore();
+        }
+      }
 
       // Signal Marker overlay
       if (this.options.showMarkers) {
@@ -435,6 +474,19 @@ class CandlestickChart {
       const t = new Date(slice[i].time * 1000);
       const lbl = t.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', ...(t.getSeconds() ? { second: '2-digit' } : {}) });
       ctx.fillText(lbl, x, H - 8);
+    }
+
+    // Plain-language description of the hovered (or latest) candle
+    if (this.onInfo && slice.length) {
+      const k = this.hoverIndex !== null && slice[this.hoverIndex] ? this.hoverIndex : slice.length - 1, c = slice[k];
+      const range = c.high - c.low, body = Math.abs(c.close - c.open);
+      this.onInfo({
+        candle: c,
+        info: classifyCandle(slice[k - 1], c, this._avgRange || 0),
+        bodyPct: range > 0 ? (100 * body) / range : 0,
+        up: c.close >= c.open,
+        hover: this.hoverIndex !== null
+      });
     }
 
     // 8. Interactive Crosshair
@@ -580,5 +632,8 @@ function drawEquityCurve(canvas, points) {
   ctx.fillText(`Final: $${ending.toFixed(2)}`, W - padX - 2, 12);
 }
 
-window.CandlestickChart = CandlestickChart;
-window.drawEquityCurve = drawEquityCurve;
+if (typeof window !== 'undefined') {
+  window.CandlestickChart = CandlestickChart;
+  window.drawEquityCurve = drawEquityCurve;
+}
+if (typeof module !== 'undefined') module.exports = { classifyCandle };

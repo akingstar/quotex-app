@@ -48,7 +48,7 @@ async function emit(list,dur,bar){const cards=[];for(const x of list){const now=
 if(isLate(now,bar*1000,dur)||isStale(tk&&{T:tk.at},now))continue;
 const rec={from:'top3',regime:x.f.adx+'/'+x.f.trend,s:x.s,sig:x.sig,rule:x.rule,raw:x.raw,dur,bar,kind:'live',entry:tk.p,at:tk.T,exp:tk.T+dur*1000};
 if(!log.some(y=>recKey(y)===recKey(rec))){await addRec(rec);log.push(rec);
-SignalAlert.show({signal:x.sig,symbol:x.s,expiry:dur+'s',entry:rec.entry,rule:x.rule,why:[`Backtest ${x.raw.toFixed(1)}% (${x.n} baar, probability nahi)`,`Structure ${x.f.br}, MACD ${x.f.macd}, higher TF ${x.f.htf||'-'}`,`Market: ${x.f.adx} / trend ${x.f.trend}`]})}
+if(x.score>10000/(100+(+$('pay').value||85)))SignalAlert.show({signal:x.sig,symbol:x.s,expiry:dur+'s',entry:rec.entry,rule:x.rule,why:[`Backtest ${x.raw.toFixed(1)}% (${x.n} baar, probability nahi)`,`Structure ${x.f.br}, MACD ${x.f.macd}, higher TF ${x.f.htf||'-'}`,`Market: ${x.f.adx} / trend ${x.f.trend}`]})}
 const cal=calibrate(log,x.raw);
 cards.push(`<div class="c"><b>${x.s}</b> <b class="big ${x.sig}">${x.sig}</b><br>Entry ${rec.entry} (${new Date(rec.at).toLocaleTimeString()}), expiry ${new Date(rec.exp).toLocaleTimeString()}<br>Calibrated: ${cal?(100*cal).toFixed(1)+'%':'abhi nahi (30 milte-julte results chahiye)'}<br>Backtest ${x.raw.toFixed(1)}% (${x.n}), probability nahi. ${x.score>10000/(100+(+$('pay').value||85))?'':'<b>Kamzor saboot.</b>'}<br><small>${x.rule} · ${x.f.br} · MACD ${x.f.macd} · higher TF ${x.f.htf||'-'}</small></div>`)}return cards}
 // The auto bot writes its record on GitHub; this page reads it on load and every minute.

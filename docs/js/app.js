@@ -365,15 +365,17 @@
       if (!state.loggedCandleSignals.has(dedupKey)) {
         state.loggedCandleSignals.add(dedupKey);
         if (state.chart) state.chart.addSignalMarker(candleTime, pred.signal, pred.confidence);
-        playAlertTone(pred.signal);
-        window.SignalAlert?.show({
+        const tfSecs = { '5s': 5, '10s': 10, '15s': 15, '30s': 30, '1m': 60, '2m': 120, '5m': 300, '10m': 600, '15m': 900 }[state.timeframe] || 60;
+        const strong = window.TechGate?.gate(pred, state.candles, tfSecs);
+        if (strong) playAlertTone(pred.signal);
+        if (strong) window.SignalAlert?.show({
           signal: pred.signal,
           symbol: state.selectedAsset,
           expiry: state.timeframe,
           entry: state.latestCandle.close,
           rule: state.strategy,
-          why: pred.reasons,
-          note: 'Yeh indicators ka score hai, jeetne ki probability nahi.'
+          why: [...strong, ...(pred.reasons || []).slice(0, 1)],
+          note: 'Mazboot technical setup, par jeetne ki guarantee nahi.'
         });
 
         window.QuotexApi.recordSignal({
@@ -846,6 +848,7 @@
     $('toggleEma').addEventListener('change', (e) => state.chart?.setOverlay('showEma', e.target.checked));
     $('toggleBB').addEventListener('change', (e) => state.chart?.setOverlay('showBB', e.target.checked));
     $('toggleSR').addEventListener('change', (e) => state.chart?.setOverlay('showSR', e.target.checked));
+    $('togglePatterns')?.addEventListener('change', (e) => state.chart?.setOverlay('showPatterns', e.target.checked));
     $('toggleMarkers').addEventListener('change', (e) => state.chart?.setOverlay('showMarkers', e.target.checked));
     $('resetZoomBtn').addEventListener('click', () => state.chart?.resetView());
     $('zoomInBtn')?.addEventListener('click', () => { const c = state.chart; if (c) { c.visibleCount = Math.max(24, c.visibleCount - 12); c.render(); } });
@@ -906,6 +909,15 @@
 
   function init() {
     state.chart = new window.CandlestickChart($('priceChart'), $('chartTooltip'));
+    state.chart.onInfo = ({ candle, info, bodyPct, up, hover }) => {
+      const el = $('candleInfo');
+      if (!el) return;
+      const f7 = (v) => Number(Number(v).toPrecision(7)).toString();
+      const t = new Date(candle.time * 1000).toLocaleTimeString();
+      const kind = info ? `<b class="${info.bias}">${info.name}</b>: ${info.text}` : 'Koi khaas naam wali shape nahi.';
+      const txt = `${hover ? 'Chuni hui' : 'Aakhri'} candle ${t} · ${up ? 'Hari' : 'Laal'}, body ${bodyPct.toFixed(0)}% · O ${f7(candle.open)} H ${f7(candle.high)} L ${f7(candle.low)} C ${f7(candle.close)}<br>${kind}`;
+      if (el.dataset.t !== txt) { el.dataset.t = txt; el.innerHTML = txt; }
+    };
     bindControls();
     updateRiskCalc();
     updateWalletDisplay();

@@ -112,6 +112,7 @@
               <label class="chip-toggle"><input type="checkbox" id="toggleBB" checked /><span>BB</span></label>
               <label class="chip-toggle"><input type="checkbox" id="toggleSR" checked /><span>S/R</span></label>
               <label class="chip-toggle"><input type="checkbox" id="toggleMarkers" checked /><span>Signals</span></label>
+              <label class="chip-toggle"><input type="checkbox" id="togglePatterns" checked /><span>Candle naam</span></label>
               <button id="resetZoomBtn" class="mini-btn" title="Reset Chart Zoom">Reset</button>
               <button type="button" class="mini-btn" id="zoomInBtn">+ Zoom</button>
               <button type="button" class="mini-btn" id="zoomOutBtn">- Zoom</button>
@@ -120,12 +121,14 @@
         </div>
 
         <!-- Interactive Canvas Candlestick Chart -->
+        <div id="candleInfo" class="candle-info">Candle par ungli ya mouse rakho: naam aur matlab yahan dikhega.</div>
         <details class="guide"><summary>Chart kaise padhein (tap karein)</summary><ul>
 <li><b class="g">Hari candle</b>: price upar band hua. <b class="r">Laal candle</b>: neeche band hua. Patli line (wick) sabse upar aur neeche ka price hai.</li>
 <li><b style="color:#38bdf8">Neeli EMA 9</b>, <b style="color:#f59e0b">peeli EMA 21</b>, <b style="color:#a855f7">jamuni EMA 50</b>: average price. Neeli line peeli ke upar ho to abhi chaal upar ki hai.</li>
 <li><b>BB (bahari ghera)</b>: price kinare par ho to aam daayre se door hai. Palatna zaroori nahi.</li>
 <li><b class="g">SUP</b>: neeche ka level jahan price pehle ruka. <b class="r">RES</b>: upar ka level.</li>
 <li><b>Neeche ki patti</b>: volume, yaani kitna kaam hua.</li>
+<li><b>Candle ke naam</b>: <b class="g">H</b> Hammer, <b class="r">S</b> Shooting Star, <b>D</b> Doji, <b>M</b> Marubozu, <b class="g">E+</b>/<b class="r">E-</b> Engulfing. Hara = upar ka ishara, laal = neeche ka.</li>
 <li><b>WAIT</b>: koi setup nahi. Trade mat lo.</li></ul></details>
 <div class="chart-container" id="chartContainer">
           <canvas id="priceChart"></canvas>
@@ -412,6 +415,7 @@
   </div>
 
   <script src="js/alert.js"></script>
+  <script src="js/gate.js"></script>
   <script src="js/chart.js"></script>
   <script src="js/engine.bundle.js"></script>
   <script src="js/api.js"></script>
