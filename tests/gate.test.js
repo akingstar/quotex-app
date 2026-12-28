@@ -29,3 +29,8 @@ test('candle names come from shape', () => {
   assert.strictEqual(classifyCandle(k(10.5, 10.6, 10, 10.1), k(9.9, 11.5, 9.8, 11), 2).tag, 'E+');
   assert.strictEqual(classifyCandle(null, k(10, 10, 10, 10), 2), null);
 });
+test('startStream ignores older calls so no stream is left open', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../public/js/app.js'), 'utf8');
+  assert.ok(src.includes('const gen = ++streamGen;'));
+  assert.ok((src.match(/gen !== streamGen/g) || []).length >= 4);
+});

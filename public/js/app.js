@@ -177,7 +177,11 @@
   // =========================================================
   // Live Market Stream & Prediction Rendering
   // =========================================================
+  // Every call gets a number. If the user switches again before an older call finishes,
+  // the older call stops: no leftover stream, no old pair painted over the new one.
+  let streamGen = 0;
   async function startStream() {
+    const gen = ++streamGen;
     if (state.eventSource) {
       state.eventSource.close();
       state.eventSource = null;
@@ -196,22 +200,29 @@
         state.strategy,
         state.feedMode
       );
+      if (gen !== streamGen) return;
       applyTickPayload(snap, true);
     } catch {
-      // SSE will still populate
+      if (gen !== streamGen) return; // SSE will still populate
     }
+    if (gen !== streamGen) return;
 
+    if (state.eventSource) state.eventSource.close();
+    const symbolNow = state.selectedAsset;
     state.eventSource = window.QuotexApi.connectStream({
       symbol: state.selectedAsset,
       tf: state.timeframe,
       strategy: state.strategy,
       mode: state.feedMode,
       onTick: (payload) => {
+        if (gen !== streamGen || state.selectedAsset !== symbolNow) return;
+        if (payload.asset?.symbol && payload.asset.symbol !== symbolNow) return;
         connBadge.className = 'conn-badge connected';
         connText.textContent = 'Live Stream';
         applyTickPayload(payload, false);
       },
       onError: () => {
+        if (gen !== streamGen) return;
         connBadge.className = 'conn-badge error';
         connText.textContent = 'Reconnecting...';
       }
