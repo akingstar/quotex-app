@@ -1156,3 +1156,8 @@ body { background: radial-gradient(900px 500px at 50% -100px,#3b1a6e,var(--bg-ro
 .guide { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:10px 14px; margin:8px 0; font-size:14px; line-height:1.6; }
 .guide summary { cursor:pointer; font-weight:700; }
 .guide .g { color:var(--green); } .guide .r { color:var(--red); }
+
+/* Small top bar for the three pages */
+.topnav { display:flex; gap:6px; justify-content:center; padding:6px; }
+.topnav a { flex:1; max-width:140px; text-align:center; font-size:12px; padding:6px 8px; border-radius:999px; background:var(--bg-card,#1d1539); border:1px solid var(--border,rgba(167,139,250,.3)); color:#c4b5fd; text-decoration:none; }
+.topnav a:hover { background:linear-gradient(135deg,#a855f7,#22d3ee); color:#fff; }

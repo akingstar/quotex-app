@@ -192,7 +192,7 @@ const ASSETS = [
 
 
 const TIMEFRAMES = Object.fromEntries(
-  [['5s', 5], ['10s', 10], ['15s', 15], ['30s', 30], ['1m', 60], ['2m', 120], ['5m', 300], ['15m', 900]].map(([label, seconds]) =>
+  [['5s', 5], ['10s', 10], ['15s', 15], ['30s', 30], ['1m', 60], ['2m', 120], ['5m', 300], ['10m', 600], ['15m', 900]].map(([label, seconds]) =>
     [label, { label, seconds, binanceInterval: label }])
 );
 

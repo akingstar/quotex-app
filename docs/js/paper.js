@@ -78,4 +78,9 @@ function verifiedRank(list, minN = 20, be = 54.05) {
     .sort((a, b) => b.low - a.low)
     .slice(0, 3);
 }
-if (typeof module !== 'undefined') module.exports = { recKey, priceAt, maxAge, isStale, isLate, result, calibrate, brier, stats, strictLow, lessons, isOff, curve, verifiedRank };
+function groupStats(list, key, pay) {
+  const g = {};
+  for (const x of list) (g[x[key] ?? '-'] ??= []).push(x);
+  return Object.entries(g).map(([name, v]) => ({ name, ...stats(v, pay) })).filter((v) => v.n > 0).sort((a, b) => b.n - a.n);
+}
+if (typeof module !== 'undefined') module.exports = { recKey, priceAt, maxAge, isStale, isLate, result, calibrate, brier, stats, strictLow, lessons, isOff, curve, verifiedRank, groupStats };

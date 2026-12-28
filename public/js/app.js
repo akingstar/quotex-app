@@ -360,6 +360,15 @@
         state.loggedCandleSignals.add(dedupKey);
         if (state.chart) state.chart.addSignalMarker(candleTime, pred.signal, pred.confidence);
         playAlertTone(pred.signal);
+        window.SignalAlert?.show({
+          signal: pred.signal,
+          symbol: state.selectedAsset,
+          expiry: state.timeframe,
+          entry: state.latestCandle.close,
+          rule: state.strategy,
+          why: pred.reasons,
+          note: 'Yeh indicators ka score hai, jeetne ki probability nahi.'
+        });
 
         window.QuotexApi.recordSignal({
           candleTime,

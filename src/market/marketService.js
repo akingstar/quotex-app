@@ -23,7 +23,7 @@ class MarketService {
    */
   // 5s/10s/15s are built from real 1s klines, 2m from real 1m klines.
   async fetchBinanceCandles(binanceSymbol, interval = '1m', limit = 200) {
-    const agg = { '5s': ['1s', 5, 1], '10s': ['1s', 10, 1], '15s': ['1s', 15, 1], '30s': ['1s', 30, 1], '2m': ['1m', 120, 60] }[interval];
+    const agg = { '5s': ['1s', 5, 1], '10s': ['1s', 10, 1], '15s': ['1s', 15, 1], '30s': ['1s', 30, 1], '2m': ['1m', 120, 60], '10m': ['1m', 600, 60] }[interval];
     if (!agg) return this.fetchKlines(binanceSymbol, interval, limit);
     const [base, size, step] = agg;
     const cache = ((this.baseCache ??= {})[binanceSymbol + base] ??= new Map());

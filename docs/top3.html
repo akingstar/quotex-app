@@ -5,13 +5,14 @@
 <select id="mode"><option value="strict">Sakht (bharose wala)</option><option value="research">Research (kamzor bhi)</option></select>
 <label>Payout % <input id="pay" type="number" value="85" min="50" max="99" style="width:60px"></label>
 <button id="go">Scan shuru</button><button id="csv">CSV</button>
-<div id="st" class="c">Scan shuru dabao. Page khula rakho.</div><div class="c"><b>Sabse sahi (apne settled record se, kam se kam 20 result)</b><div id="best"></div></div>
+<div id="st" class="c">Scan shuru dabao. Page khula rakho.</div><div class="c"><b>Sabse sahi: auto bot record (apne aap chalta hai, Start ki zaroorat nahi)</b><div id="botbest"></div><small id="botmeta"></small></div>
+<div class="c"><b>Sabse sahi: is phone ka record</b><div id="best"></div></div>
 <div id="top"></div><div id="learn" class="c"></div>
 <div class="c"><b>Live-feed paper record</b> (Binance, asli paisa nahi). Backtest % upar cards mein alag hai. Quotex se verified: 0 (koi source nahi).<div id="acc"></div><table id="log"></table></div>
-<script src="js/core.js"></script><script src="js/paper.js"></script><script src="js/store.js"></script>
+<script src="js/core.js"></script><script src="js/alert.js"></script><script src="js/paper.js"></script><script src="js/store.js"></script>
 <script>
 const $=i=>document.getElementById(i),API='https://data-api.binance.vision/api/v3/';
-let log=[],syms=[],on=false,lastBar=0,ws=null,wait=1000,feed=0;const ticks={},cache={};
+let botRecs=[],log=[],syms=[],on=false,lastBar=0,ws=null,wait=1000,feed=0;const ticks={},cache={};
 const get=api;
 ready.then(async()=>{log=await allRecs();stats_()});
 function connect(){if(ws){ws.onclose=null;ws.close()}if(!syms.length)return;
@@ -32,6 +33,9 @@ function stats_(){const pay=+$('pay').value||85,live=log.filter(x=>x.kind==='liv
 grp=k=>Object.entries(Object.groupBy(live.filter(x=>x.res==='WIN'||x.res==='LOSS'),x=>x[k])).map(([n,v])=>{const g=stats(v,pay);return`${n}: ${g.w}/${g.n} (${g.exp.toFixed(2)})`}).join(', ')||'-';
 $('acc').innerHTML=`WIN ${a.w} · LOSS ${a.l} · DRAW ${live.filter(x=>x.res==='DRAW').length} · UNVERIFIED ${live.filter(x=>x.res==='UNVERIFIED').length} · Pending ${live.filter(x=>!x.res).length}<br>Win ${f(a.rate)}% (break-even ${(10000/(100+pay)).toFixed(1)}%), expectancy ${a.exp.toFixed(3)}, drawdown ${a.dd.toFixed(2)}<br>Brier ${f(brier(live,'raw'),3)} (0.25 se kam hona chahiye)<br><small>Pair: ${grp('s')}<br>Rule: ${grp('rule')}<br>Expiry: ${grp('dur')}<br>Purane legacy record: ${log.length-live.length} (ginti mein nahi)</small>`;
 $('learn').innerHTML=lessonsHtml(log,pay);
+const bestB=verifiedRank(botRecs,20,10000/(100+pay));
+$('botbest').innerHTML=bestB.length?bestB.map((v,i)=>`#${i+1} <b>${v.s}</b> · ${v.rule} · ${v.dur}s: ${v.w}/${v.n} sahi (${v.rate.toFixed(1)}%), 95% neeche ${v.low.toFixed(1)}%`).join('<br>'):'Bot ke abhi 20 settled results nahi hue. Tab tak koi "sabse sahi" nahi dikhaya ja sakta.';
+$('botmeta').textContent=`Bot records: ${botRecs.length} (${botRecs.filter(x=>x.res==='WIN'||x.res==='LOSS').length} settled). Record GitHub par bot khud likhta hai.`;
 const best=verifiedRank(log,20,10000/(100+pay));
 $('best').innerHTML=best.length?best.map((v,i)=>`#${i+1} <b>${v.s}</b> · ${v.rule} · ${v.dur}s: ${v.w}/${v.n} sahi (${v.rate.toFixed(1)}%), 95% lower bound ${v.low.toFixed(1)}%`).join('<br>'):'Abhi koi pair+rule 20 settled results ka nahi hua. Bina record ke "sabse sahi" nahi dikhaya ja sakta.';
 $('log').innerHTML='<tr><th>Time<th>Pair<th>Signal<th>Entry<th>Exit<th>Result</tr>'+live.sort((p,q)=>p.bar-q.bar).slice(-20).reverse().map(x=>`<tr><td>${new Date(x.at).toLocaleTimeString()}<td>${x.s}<td class="${x.sig}">${x.sig}<td>${x.entry}<td>${x.exit??'-'}<td>${x.res||'...'}</tr>`).join('')}
@@ -43,9 +47,13 @@ return{ok,list:found.sort((a,b)=>b.score-a.score).slice(0,3)}}
 async function emit(list,dur,bar){const cards=[];for(const x of list){const now=Date.now(),tk=ticks[x.s];
 if(isLate(now,bar*1000,dur)||isStale(tk&&{T:tk.at},now))continue;
 const rec={from:'top3',regime:x.f.adx+'/'+x.f.trend,s:x.s,sig:x.sig,rule:x.rule,raw:x.raw,dur,bar,kind:'live',entry:tk.p,at:tk.T,exp:tk.T+dur*1000};
-if(!log.some(y=>recKey(y)===recKey(rec))){await addRec(rec);log.push(rec)}
+if(!log.some(y=>recKey(y)===recKey(rec))){await addRec(rec);log.push(rec);
+SignalAlert.show({signal:x.sig,symbol:x.s,expiry:dur+'s',entry:rec.entry,rule:x.rule,why:[`Backtest ${x.raw.toFixed(1)}% (${x.n} baar, probability nahi)`,`Structure ${x.f.br}, MACD ${x.f.macd}, higher TF ${x.f.htf||'-'}`,`Market: ${x.f.adx} / trend ${x.f.trend}`]})}
 const cal=calibrate(log,x.raw);
 cards.push(`<div class="c"><b>${x.s}</b> <b class="big ${x.sig}">${x.sig}</b><br>Entry ${rec.entry} (${new Date(rec.at).toLocaleTimeString()}), expiry ${new Date(rec.exp).toLocaleTimeString()}<br>Calibrated: ${cal?(100*cal).toFixed(1)+'%':'abhi nahi (30 milte-julte results chahiye)'}<br>Backtest ${x.raw.toFixed(1)}% (${x.n}), probability nahi. ${x.score>10000/(100+(+$('pay').value||85))?'':'<b>Kamzor saboot.</b>'}<br><small>${x.rule} · ${x.f.br} · MACD ${x.f.macd} · higher TF ${x.f.htf||'-'}</small></div>`)}return cards}
+// The auto bot writes its record on GitHub; this page reads it on load and every minute.
+async function loadBot(){try{const r=await fetch('data/bot.json?'+Date.now());if(r.ok)botRecs=(await r.json()).map(x=>({...x,kind:'live',dur:x.dur||60,raw:x.raw??0}))}catch{}stats_()}
+loadBot();setInterval(loadBot,60000);
 async function loop(){await ready;while(on){try{const dur=+$('tf').value,bar=Math.floor(Date.now()/1000/dur)*dur;await settle();
 if(!syms.length){syms=await discover(dur);connect();await new Promise(r=>setTimeout(r,1500))}
 if(bar!==lastBar){lastBar=bar;const {ok,list}=await scan(dur),cards=await emit(list,dur,bar);

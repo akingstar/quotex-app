@@ -47,3 +47,13 @@ test('verified best needs 20 settled results and ranks by lower bound', () => {
   assert.strictEqual(P.verifiedRank(L.slice(0, 10), 20).length, 0);
   assert.strictEqual(P.verifiedRank([{ kind: 'live', s: 'A', rule: 'R', dur: 60, res: 'UNVERIFIED' }], 1).length, 0);
 });
+test('bot records rank the same way as phone records', () => {
+  const bot = Array.from({ length: 25 }, (_, i) => ({ kind: 'live', s: 'BTCUSDT', rule: 'R', dur: 60, res: i < 19 ? 'WIN' : 'LOSS' }));
+  assert.strictEqual(P.verifiedRank(bot, 20).length, 1);
+});
+test('group stats count only settled rows per group', () => {
+  const L = [{ s: 'A', bar: 1, res: 'WIN' }, { s: 'A', bar: 2, res: 'LOSS' }, { s: 'B', bar: 3, res: 'UNVERIFIED' }, { s: 'B', bar: 4, res: 'WIN' }];
+  const g = P.groupStats(L, 's', 85);
+  assert.strictEqual(g.find((x) => x.name === 'A').n, 2);
+  assert.strictEqual(g.find((x) => x.name === 'B').n, 1);
+});

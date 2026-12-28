@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>History</title>
+<style>body{font-family:system-ui;background:#0b0718;color:#f1f5f9;margin:auto;max-width:900px;padding:12px}.c{background:#1d1539;border:1px solid #3b2d6b;border-radius:12px;padding:12px;margin:10px 0;overflow-x:auto}select,input,button{padding:8px;border-radius:8px;background:#2a1f52;color:#fff;border:1px solid #6d4bc4;margin:2px}td,th{padding:4px 8px;text-align:left;font-size:13px;white-space:nowrap}.WIN{color:#22d3a6}.LOSS{color:#ff5c7a}a{color:#22d3ee}canvas{width:100%;height:140px}</style></head><body>
+<h2>History analysis</h2><a href="./">Main</a> · <a href="top3.html">Top 3</a> · <a href="bot.html">Auto bot</a>
+<div class="c"><select id="src"><option value="all">Bot + phone</option><option value="bot">Sirf bot</option><option value="phone">Sirf phone</option></select>
+<select id="pair"><option value="">Saare pair</option></select><select id="rule"><option value="">Saare rule</option></select>
+<select id="dur"><option value="">Saare expiry</option></select><select id="res"><option value="">Saare result</option><option>WIN</option><option>LOSS</option><option>DRAW</option><option>UNVERIFIED</option><option value="PENDING">PENDING</option></select><br>
+Se <input type="date" id="from"> Tak <input type="date" id="to"> Payout % <input id="pay" type="number" value="85" style="width:60px"> <button id="csv">CSV (filtered)</button></div>
+<div class="c" id="sum">Load ho raha hai...</div><div class="c"><b>Equity (WIN +payout, LOSS -1)</b><canvas id="eq"></canvas></div>
+<div class="c"><b>Pair-wise</b><table id="t1"></table></div><div class="c"><b>Rule-wise</b><table id="t2"></table></div>
+<div class="c"><b>Expiry-wise</b><table id="t3"></table></div><div class="c"><b>Market halat-wise</b><table id="t4"></table></div>
+<div class="c"><b>Aakhri 100 record</b><table id="t5"></table></div>
+<script src="js/paper.js"></script><script src="js/store.js"></script>
+<script>
+const $=i=>document.getElementById(i);let all=[],cur=[];
+const status=x=>x.res||'PENDING';
+async function load(){await ready;const phone=(await allRecs()).filter(x=>x.kind==='live').map(x=>({...x,src:'phone'}));let bot=[];
+try{const r=await fetch('data/bot.json?'+Date.now());if(r.ok)bot=(await r.json()).map(x=>({...x,kind:'live',dur:x.dur||60,src:'bot'}))}catch{}
+all=[...bot,...phone];for(const [id,k] of [['pair','s'],['rule','rule'],['dur','dur']]){const v=[...new Set(all.map(x=>x[k]))].filter(Boolean).sort();$(id).innerHTML+=v.map(x=>`<option>${x}</option>`).join('')}draw()}
+function draw(){const pay=+$('pay').value||85,f=$('from').value?new Date($('from').value).getTime():0,t=$('to').value?new Date($('to').value).getTime()+864e5:Infinity;
+cur=all.filter(x=>($('src').value==='all'||x.src===$('src').value)&&(!$('pair').value||x.s===$('pair').value)&&(!$('rule').value||x.rule===$('rule').value)&&(!$('dur').value||String(x.dur)===$('dur').value)&&(!$('res').value||status(x)===$('res').value)&&x.at>=f&&x.at<t).sort((a,b)=>a.at-b.at);
+const s=stats(cur,pay),be=10000/(100+pay),n=cur.length,cnt=r=>cur.filter(x=>status(x)===r).length;
+$('sum').innerHTML=`Total ${n} · WIN ${cnt('WIN')} · LOSS ${cnt('LOSS')} · DRAW ${cnt('DRAW')} · UNVERIFIED ${cnt('UNVERIFIED')} · PENDING ${cnt('PENDING')}<br>Settled win rate ${s.rate==null?'-':s.rate.toFixed(1)}% (break-even ${be.toFixed(1)}%), expectancy ${s.exp.toFixed(3)} per unit, max drawdown ${s.dd.toFixed(2)}${s.n<100?'<br><b>Sirf '+s.n+' settled result: abhi bharose layak nahi (kam se kam 100-300 chahiye).</b>':''}`;
+const tbl=(id,key)=>$(id).innerHTML='<tr><th>Naam<th>Settled<th>WIN<th>Win %<th>Expectancy</tr>'+groupStats(cur,key,pay).map(g=>`<tr><td>${g.name}<td>${g.n}<td>${g.w}<td>${g.rate.toFixed(1)}%<td>${g.exp.toFixed(3)}</tr>`).join('');
+tbl('t1','s');tbl('t2','rule');tbl('t3','dur');tbl('t4','regime');
+$('t5').innerHTML='<tr><th>Time<th>Source<th>Pair<th>Expiry<th>Signal<th>Rule<th>Entry<th>Exit<th>Result</tr>'+cur.slice(-100).reverse().map(x=>`<tr><td>${new Date(x.at).toLocaleString()}<td>${x.src}<td>${x.s}<td>${x.dur}s<td>${x.sig}<td>${x.rule||''}<td>${x.entry??''}<td>${x.exit??''}<td class="${status(x)}">${status(x)}</tr>`).join('');
+const c=$('eq'),g=c.getContext('2d');c.width=c.clientWidth*2;c.height=280;g.clearRect(0,0,c.width,c.height);let e=0;const pts=[0];
+for(const x of cur){if(x.res==='WIN')e+=pay/100;else if(x.res==='LOSS')e-=1;else continue;pts.push(e)}
+if(pts.length>1){const lo=Math.min(...pts),hi=Math.max(...pts,lo+1);g.strokeStyle='#22d3ee';g.lineWidth=3;g.beginPath();pts.forEach((v,i)=>{const X=i/(pts.length-1)*c.width,Y=c.height-(v-lo)/(hi-lo)*(c.height-20)-10;i?g.lineTo(X,Y):g.moveTo(X,Y)});g.stroke()}}
+['src','pair','rule','dur','res','from','to','pay'].forEach(i=>$(i).onchange=draw);
+$('csv').onclick=()=>{const cols=['at','src','s','dur','sig','rule','regime','raw','entry','exit','res'],a=document.createElement('a');a.href=URL.createObjectURL(new Blob([[cols,...cur.map(x=>cols.map(c=>x[c]??''))].map(r=>r.join(',')).join('\n')],{type:'text/csv'}));a.download='history.csv';a.click()};
+load();
+</script></body></html>
