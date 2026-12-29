@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trade (paper)</title>
+<style>
+:root{--bg:#0b0718;--card:#1d1539;--line:#3b2d6b;--up:#22d3a6;--down:#ff5c7a;--mut:#a5b4fc}
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:radial-gradient(900px 500px at 50% -100px,#3b1a6e,var(--bg));color:#f1f5f9;margin:0;padding:10px}
+.wrap{max-width:1100px;margin:auto}h1{font-size:20px;margin:6px 0}h2{font-size:15px;margin:0 0 8px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}nav a{font-size:12px;padding:6px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:#c4b5fd;text-decoration:none}
+.c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0;overflow-x:auto}
+.warn{border-color:#f59e0b;font-size:13px;line-height:1.5}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+.sig{border-radius:14px;padding:12px;background:#150f2b;border:2px solid var(--line)}.sig.LONG{border-color:var(--up)}.sig.SHORT{border-color:var(--down)}
+.big{font-size:30px;font-weight:800}.LONG .big{color:var(--up)}.SHORT .big{color:var(--down)}
+.f{display:grid;grid-template-columns:110px 1fr;gap:2px 8px;font-size:13px;margin-top:6px}.f b{color:var(--mut);font-weight:600}
+table{width:100%;border-collapse:collapse}td,th{padding:4px 8px;text-align:left;font-size:13px;white-space:nowrap}.up{color:var(--up)}.dn{color:var(--down)}
+button,textarea,select{background:#2a1f52;color:#fff;border:1px solid #6d4bc4;border-radius:8px;padding:8px}small,.mut{color:var(--mut)}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700}.SHADOW{background:#f59e0b33;color:#f59e0b}.LIVE{background:#22d3a633;color:var(--up)}
+</style></head><body><div class="wrap">
+<h1>Trade (paper): entry, stop-loss, target</h1>
+<nav><a href="./">Main app</a><a href="top3.html">Top 3</a><a href="bot.html">Auto bot</a><a href="learn.html">AI Lab</a><a href="history.html">History</a><a href="status.html">AI Health</a></nav>
+<div class="c warn"><b>Zaroor padho:</b> Quotex mein sirf CALL/PUT hota hai, <b>stop-loss aur target nahi.</b> Yeh page spot-style <b>paper trading</b> hai (Binance ke asli price par, koi asli paisa nahi). Quotex par isse apne aap trade nahi hota; LONG ko CALL aur SHORT ko PUT ka sirf idea samjho. Price Binance ka hai, Quotex ka nahi, aur Quotex ke OTC ka koi data nahi hai. <b>Koi signal jeetne ki guarantee nahi.</b></div>
+<div class="c" id="qbox"><h2>Quotex ke pair (aapki list)</h2><div id="qmsg" class="mut"></div>
+<details><summary>List badlo ya daalo</summary><p class="mut" style="font-size:12px">Quotex app mein dikhne wale crypto pair ke naam, ek line mein ek. Yahi naam signal par dikhenge. OTC wale naam ke saath OTC likho (unpar trade nahi hoga).</p>
+<textarea id="qtext" rows="5" style="width:100%" placeholder="BTC/USD&#10;Ethereum&#10;Solana"></textarea><br><button id="qsave">Save</button></div>
+<div class="c"><h2>Abhi ke signal <button id="refresh" style="float:right">Refresh</button></h2><div id="state" class="mut">Jaanch ho rahi hai...</div><div class="grid" id="sigs"></div><details style="margin-top:8px"><summary>NO-TRADE pair aur wajah</summary><div id="nt"></div></details></div>
+<div class="c"><h2>Auto bot ka journal</h2><div id="stat"></div></div>
+<div class="c"><h2>App ne kya sikha</h2><div id="learn"></div></div>
+<div class="c"><h2>Khule trade</h2><table id="open"></table></div>
+<div class="c"><h2>Band trade (aakhri 30)</h2><table id="closed"></table></div>
+</div>
+<script src="js/quotexlist.js"></script><script src="js/trade.js"></script>
+<script>
+const $=i=>document.getElementById(i),T=TradeEngine,Q=QuotexList,API='https://data-api.binance.vision/api/v3/';
+const get=async u=>{const r=await fetch(API+u,{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Binance '+r.status);return r.json()};
+const conv=k=>({t:k[0]/1000,o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5],close:k[6]});
+const fmt=v=>v==null?'-':String(Number(Number(v).toPrecision(7)));
+const closedOnly=(rows,now)=>rows.map(conv).filter(k=>k.close<now);
+const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+let db={trades:[],skips:{}},busy=false;
+async function loadJournal(){try{const r=await fetch('data/trades.json?'+Date.now());if(r.ok)db=await r.json()}catch{}}
+async function scanAll(){
+  if(busy)return;busy=true;const pairs=Q.symbols();$('sigs').innerHTML='';$('nt').innerHTML='';
+  if(!pairs.length){$('state').textContent='Pehle Quotex ki list daalo (upar). Bina list ke koi pair scan nahi hota.';busy=false;return}
+  $('state').textContent=`${pairs.length} pair scan ho rahe hain...`;
+  await loadJournal();const blocks=T.learnBlocks(db.trades||[]);let prices={};
+  try{for(const x of await get('ticker/price?symbols='+encodeURIComponent(JSON.stringify(pairs))))prices[x.symbol]=+x.price}catch{}
+  const res=[],now=Date.now();
+  for(let i=0;i<pairs.length;i+=4)await Promise.all(pairs.slice(i,i+4).map(async s=>{try{
+    const [a,b,c]=await Promise.all([`klines?symbol=${s}&interval=5m&limit=300`,`klines?symbol=${s}&interval=15m&limit=200`,`klines?symbol=${s}&interval=1h&limit=200`].map(get));
+    const sig=T.analyze({c5:closedOnly(a,now),c15:closedOnly(b,now),c1h:closedOnly(c,now),now,price:prices[s]});sig.pair=s;
+    if(sig.decision!=='NO-TRADE'){const hit=T.blockedBy(sig,blocks);if(hit.length){sig.blocks=['Seekha hua rule: '+hit.map(h=>h.key).join(', ')];sig.decision0=sig.decision;sig.decision='NO-TRADE'}}
+    res.push(sig)}catch(e){res.push({pair:s,decision:'NO-TRADE',blocks:['Data nahi mila: '+e.message]})}}));
+  const go=res.filter(x=>x.decision!=='NO-TRADE').sort((x,y)=>y.score-x.score),no=res.filter(x=>x.decision==='NO-TRADE');
+  $('state').textContent=`${new Date().toLocaleTimeString()} · ${go.length} signal, ${no.length} NO-TRADE. Score confluence ka hai, jeetne ki probability nahi.`;
+  $('sigs').innerHTML=go.length?go.map(s=>`<div class="sig ${s.decision}"><div><span class="big">${s.decision==='LONG'?'LONG / BUY':'SHORT / SELL'}</span> <b>${esc(Q.label(s.pair))}</b></div>
+   <div class="f"><b>Confidence</b><span>${s.score} / 100 (${esc(s.ctx.setup)} setup, ${esc(s.ctx.regime)} market)</span><b>Entry</b><span>${fmt(s.entry)}</span><b>Stop-loss</b><span class="dn">${fmt(s.sl)}</span><b>Target 1</b><span class="up">${fmt(s.tp1)} (aadha band, SL entry par)</span><b>Target 2</b><span class="up">${fmt(s.tp2)} (R:R 1:2.2)</span><b>Wajah</b><span>${s.reasons.map(esc).join(' + ')}</span></div>
+   <small>Candle band hone ke baad ka signal. Entry ke baad price SL tak aaye to trade galat.</small></div>`).join(''):'<div class="mut">Abhi koi pair NO-TRADE se bahar nahi. Yeh normal hai: app sirf mazboot setup chunta hai.</div>';
+  $('nt').innerHTML='<table>'+no.map(x=>`<tr><td>${esc(Q.label(x.pair))}<td>${esc(x.blocks[0]||'')}`).join('')+'</table>';busy=false}
+function render(){
+  const tr=db.trades||[],S=T.stats(tr),open=tr.filter(x=>x.status==='OPEN'),cl=tr.filter(x=>x.status==='CLOSED'),sh=cl.filter(x=>x.shadow);
+  $('stat').innerHTML=`<span class="pill ${S.status==='LIVE-READY'?'LIVE':'SHADOW'}">${S.status==='LIVE-READY'?'LIVE-READY (abhi bhi paper)':'SHADOW: abhi saabit nahi'}</span>
+   <p>Band (live) ${S.n} · jeete ${S.wins} · mean ${S.meanR.toFixed(2)}R · kul ${S.total.toFixed(1)}R · max drawdown ${S.dd.toFixed(1)}R · khule ${open.length} · shadow ${sh.length}</p>
+   <small>SHADOW tab tak rehta hai jab tak kam se kam 30 band trade na ho aur average R ka 95% neeche wala hissa bhi 0 se upar na ho (abhi ${S.low.toFixed(2)}R). Bot ${db.updated?'aakhri baar '+new Date(db.updated).toLocaleString()+' ko chala, '+(db.runs||0)+' run, '+(db.pairs||0)+' pair':'abhi chala nahi'}. Fees aur slippage nahi ginte, asli result isse kharab hoga.</small>`;
+  const blocks=T.learnBlocks(tr),tags={},W=cl.filter(x=>x.R>0&&!x.shadow),L=cl.filter(x=>x.R<0&&!x.shadow);
+  for(const x of cl.filter(x=>!x.shadow))for(const g of T.tagLoss(x)){if(g.startsWith('koi saaf'))continue;(tags[g]??={l:0,w:0})[x.R<0?'l':'w']+=x.R<0||x.R>0?1:0}
+  const shR=sh.length?sh.reduce((a,x)=>a+x.R,0)/sh.length:null;
+  $('learn').innerHTML=`<b>Band kiye gaye halat:</b><br>${blocks.length?blocks.map(b=>`${esc(b.key)}: ${b.n} trade, average ${b.m.toFixed(2)}R`).join('<br>'):'Abhi koi nahi. Kisi halat ko band karne ke liye uske 15+ band trade chahiye jo saaf nuksaan mein hon.'}
+   <br><br><b>Loss ki wajah vs jeet mein bhi wahi tha ya nahi:</b><br>${Object.keys(tags).length?Object.entries(tags).map(([g,v])=>`${esc(g)}: haar mein ${v.l}/${L.length}, jeet mein ${v.w}/${W.length}`).join('<br>'):'Abhi loss data kam hai.'}
+   <br><small>Agar koi wajah jeet mein bhi utni hi aati hai, to woh asli wajah nahi.</small>
+   <br><br><b>Shadow (band hone ke baad bhi track hue):</b> ${sh.length?`${sh.length} trade, average ${shR.toFixed(2)}R ${shR>0?'<span class="up">(band galat ho sakta hai, apne aap hat jayega)</span>':'(band sahi lag raha hai)'}`:'abhi koi nahi'}
+   <br><small>Sab skip kiye gaye halat: ${Object.entries(db.skips||{}).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,v])=>esc(k)+' ('+v+')').join('; ')||'-'}</small>`;
+  const row=(x,c)=>`<tr><td>${new Date(x.t).toLocaleString()}<td>${esc(Q.label(x.pair))}<td class="${x.side==='LONG'?'up':'dn'}">${x.side}${x.shadow?' (shadow)':''}<td>${fmt(x.entry)}<td>${fmt(x.sl)}<td>${fmt(x.tp2)}<td>${x.score}${c}</tr>`;
+  $('open').innerHTML='<tr><th>Time<th>Pair<th>Side<th>Entry<th>SL<th>TP2<th>Score</tr>'+(open.length?open.map(x=>row(x,'')).join(''):'<tr><td colspan=7 class="mut">Koi nahi</tr>');
+  $('closed').innerHTML='<tr><th>Time<th>Pair<th>Side<th>Entry<th>SL<th>TP2<th>Score<th>R<th>Exit<th>Wajah</tr>'+cl.slice(-30).reverse().map(x=>row(x,`<td class="${x.R>0?'up':'dn'}">${x.R.toFixed(2)}<td>${esc(x.exit)}<td>${esc((x.tags||[]).join(', '))}`)).join('')}
+async function showList(){$('qmsg').textContent=Q.count()?`${Q.count()} pair aapki list se: ${Q.symbols().map(s=>Q.label(s)).join(', ')}`:'List khaali hai.';$('qtext').value=Q.raw()}
+(async()=>{await Q.load();await showList();await loadJournal();render();scanAll();setInterval(()=>{loadJournal().then(render)},60000);setInterval(scanAll,300000)})();
+$('refresh').onclick=scanAll;$('qsave').onclick=async()=>{Q.save($('qtext').value);await showList();scanAll()};
+</script></body></html>

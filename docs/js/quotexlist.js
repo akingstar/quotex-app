@@ -9,7 +9,7 @@
     PEPE: ['pepe'], TON: ['toncoin', 'ton'], ETC: ['ethereumclassic'], AAVE: ['aave'], HBAR: ['hedera'], ICP: ['internetcomputer']
   };
   function parse(text) {
-    const regular = new Set(), otc = new Set();
+    const regular = new Set(), otc = new Set(), labels = {};
     for (const raw of String(text || '').split(/[\n,;]+/)) {
       const line = raw.trim();
       if (!line || line.startsWith('#')) continue;
@@ -18,10 +18,10 @@
       for (const [base, names] of Object.entries(NAMES)) {
         const b = base.toLowerCase();
         const hit = clean === b || clean === b + 'usd' || clean === b + 'usdt' || names.some((n) => clean === n || clean === n + 'usd');
-        if (hit) (isOtc ? otc : regular).add(base);
+        if (hit) { (isOtc ? otc : regular).add(base); if (!isOtc && !labels[base]) labels[base] = line; }
       }
     }
-    return { regular, otc };
+    return { regular, otc, labels };
   }
   const KEY = 'quotexList';
   let lists = parse('');
@@ -34,6 +34,9 @@
       return lists.regular.has(base) ? 'regular' : lists.otc.has(base) ? 'otc' : null;
     },
     count() { return lists.regular.size; },
+    // The name exactly as the user wrote it from the Quotex app, so it can be found there easily.
+    label(symbol) { const b = String(symbol).replace(/USDT$/, ''); return lists.labels[b] || b; },
+    symbols() { return [...lists.regular].map((b) => b + 'USDT'); },
     set(text) { lists = parse(text); version++; },
     async load() {
       let text = '';

@@ -1,0 +1,26 @@
+name: trade-bot
+on:
+  schedule:
+    - cron: '12,42 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: trade-bot
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 33
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: TRADE_MINUTES=26 node scripts/tradebot.js
+      - run: |
+          git config user.name trade-bot
+          git config user.email bot@users.noreply.github.com
+          git add docs/data/trades.json
+          git diff --cached --quiet && exit 0
+          git commit -m "trade bot records"
+          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 5; done
+          exit 1
