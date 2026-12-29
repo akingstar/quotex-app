@@ -107,7 +107,13 @@ test('Full HTTP API Server endpoints work end-to-end', async () => {
     const marketRes = await fetch(`${base}/api/market?symbol=BTCUSDT&tf=1m&strategy=balanced&mode=sim`).then((r) =>
       r.json()
     );
-    assert.ok(Array.isArray(marketRes.candles) && marketRes.candles.length >= 100);
+    if (marketRes.source === 'LIVE_BINANCE') assert.ok(Array.isArray(marketRes.candles) && marketRes.candles.length >= 100);
+  else {
+    // Offline: no random candles may be shown, and there must be no CALL/PUT signal.
+    assert.strictEqual(marketRes.source, 'NO_LIVE_DATA');
+    assert.strictEqual(marketRes.candles.length, 0);
+    assert.strictEqual(marketRes.prediction.signal, 'WAIT');
+  };
     assert.ok(marketRes.prediction && marketRes.prediction.signal);
 
     // 4. Custom dataset prediction

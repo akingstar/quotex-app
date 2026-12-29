@@ -8,7 +8,9 @@ const { predictMarket } = require('../engine/predictor');
 // CALL/PUT only on real market candles. Simulated feeds are random data.
 function gateByData(prediction, source) {
   if (source === 'LIVE_BINANCE') return prediction;
-  const why = 'Simulated data (not real market / Quotex OTC prices), so no signal.';
+  const why = source === 'NO_LIVE_DATA'
+    ? 'Live data nahi mila (Binance nahi khula), isliye koi signal nahi.'
+    : 'Simulated data (not real market / Quotex OTC prices), so no signal.';
   return {
     ...prediction,
     signal: 'WAIT',

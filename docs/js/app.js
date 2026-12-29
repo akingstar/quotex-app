@@ -84,7 +84,9 @@
     const q = state.searchQuery.trim().toLowerCase();
 
     const filtered = state.assets.filter((a) => {
-      const matchCat = state.categoryFilter === 'All' || a.category === state.categoryFilter;
+      const matchCat =
+        state.categoryFilter === 'All' ||
+        (state.categoryFilter === 'Quotex' ? window.QuotexList?.kind(a.symbol) === 'regular' : a.category === state.categoryFilter);
       const matchQ = !q || a.name.toLowerCase().includes(q) || a.symbol.toLowerCase().includes(q);
       return matchCat && matchQ;
     });
@@ -96,7 +98,7 @@
     }
 
     // Same pairs in the same order: only update the price text, so nothing flickers.
-    const key = filtered.map((a) => a.symbol).join(',') + '|' + state.selectedAsset;
+    const key = filtered.map((a) => a.symbol).join(',') + '|' + state.selectedAsset + '|q' + (window.QuotexList?.version || 0);
     if (key === state.watchKey && container.children.length === filtered.length) {
       filtered.forEach((a, i) => {
         const el = container.children[i];
@@ -125,7 +127,7 @@
           <div class="watch-item ${isActive ? 'active' : ''}" data-symbol="${a.symbol}" role="option" aria-selected="${isActive}">
             <div>
               <div class="watch-name">${a.name}</div>
-              <div class="watch-sub">${a.category} · ${a.payout}% payout</div>
+              <div class="watch-sub">${a.category} · ${a.payout}% payout${{ regular: ' · <b class="qx">Quotex ✓</b>', otc: ' · Quotex OTC (price alag)' }[window.QuotexList?.kind(a.symbol)] || ''}</div>
             </div>
             <div class="watch-right">
               <div class="watch-price">${a.price === 1 ? '…' : fmtPrice(a.price, a.decimals)}</div>
@@ -918,7 +920,24 @@
     }, 1000);
   }
 
+  // Saved choices are applied BEFORE the first load, so a reload does not start on BTC/1m and then jump.
+  function restoreSavedChoices() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('ui:' + location.pathname)) || {}; } catch {}
+    if (/^[A-Z0-9]{2,12}USDT$/.test(saved.pair || '')) state.selectedAsset = saved.pair;
+    if (saved.tf && document.querySelector(`.tf-btn[data-tf="${saved.tf}"]`)) {
+      state.timeframe = saved.tf;
+      document.querySelectorAll('.tf-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tf') === saved.tf));
+    }
+    const v = saved.v || {};
+    for (const [id, key] of [['strategySelect', 'strategy'], ['feedModeSelect', 'feedMode']]) {
+      const el = $(id);
+      if (el && v[id] && [...el.options].some((o) => o.value === v[id])) { el.value = v[id]; state[key] = v[id]; }
+    }
+  }
+
   function init() {
+    restoreSavedChoices();
     state.chart = new window.CandlestickChart($('priceChart'), $('chartTooltip'));
     state.chart.onInfo = ({ candle, info, bodyPct, up, hover }) => {
       const el = $('candleInfo');
@@ -933,6 +952,19 @@
     updateRiskCalc();
     updateWalletDisplay();
     startCountdownLoop();
+    window.QuotexList?.load().then(() => {
+      const t = $('quotexText');
+      if (t) t.value = window.QuotexList.raw();
+      state.watchKey = '';
+      renderWatchlist();
+    });
+    $('quotexSave')?.addEventListener('click', () => {
+      window.QuotexList.save($('quotexText').value);
+      state.watchKey = '';
+      renderWatchlist();
+      const n = window.QuotexList.count();
+      $('quotexMsg').textContent = n ? `${n} pair aapki list se Quotex ke mile.` : 'Koi pair match nahi hua. Naam jaise BTC/USD ya Bitcoin likho.';
+    });
     loadWatchlist();
     setInterval(loadWatchlist, 8000);
     startStream();

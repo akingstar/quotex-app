@@ -1,0 +1,2 @@
+# Yahan Quotex app mein dikhne wale pair ke naam likho, ek line mein ek (jaise BTC/USD ya Bitcoin).
+# OTC wale naam ke saath OTC likho. Jo yahan nahi likha, app use Quotex ka nahi maanega.

@@ -534,6 +534,13 @@ var process={env:{},uptime:function(){return 0}};
               source = spot ? "LIVE_FX_ANCHORED" : "SIMULATED_FEED";
             }
           }
+          if (!candles && asset.feedType === "crypto") {
+            return {
+              session: { symbol: asset.symbol, tf: tf.label, mode, candles: [], source: "NO_LIVE_DATA", lastLiveFetch: Date.now() },
+              asset,
+              tf
+            };
+          }
           if (!candles) {
             const synth = new SyntheticSeries(asset, tf.seconds, 220);
             candles = synth.candles;
@@ -1750,7 +1757,7 @@ var process={env:{},uptime:function(){return 0}};
       var { predictMarket } = require_predictor();
       function gateByData(prediction, source) {
         if (source === "LIVE_BINANCE") return prediction;
-        const why = "Simulated data (not real market / Quotex OTC prices), so no signal.";
+        const why = source === "NO_LIVE_DATA" ? "Live data nahi mila (Binance nahi khula), isliye koi signal nahi." : "Simulated data (not real market / Quotex OTC prices), so no signal.";
         return {
           ...prediction,
           signal: "WAIT",

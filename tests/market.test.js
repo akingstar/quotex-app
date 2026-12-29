@@ -35,3 +35,13 @@ test('layout uses named grid areas and signal log shows settled count', () => {
   const app = require('fs').readFileSync(require('path').join(__dirname, '../public/js/app.js'), 'utf8');
   assert.ok(app.includes('settled · Win Rate'));
 });
+test('when Binance is unreachable the app shows no data, never random candles', async () => {
+  const svc = require('../src/market/marketService.js');
+  const real = global.fetch;
+  global.fetch = async () => { throw new Error('offline'); };
+  try {
+    const { session } = await svc.getOrCreateSession('ADAUSDT', '1m', 'auto');
+    assert.strictEqual(session.source, 'NO_LIVE_DATA');
+    assert.strictEqual(session.candles.length, 0);
+  } finally { global.fetch = real; }
+});

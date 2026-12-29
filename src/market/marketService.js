@@ -170,6 +170,15 @@ class MarketService {
       }
     }
 
+    if (!candles && asset.feedType === 'crypto') {
+      // Binance did not answer: show "no live data" instead of inventing candles.
+      // This empty session is not cached, so the next request tries Binance again.
+      return {
+        session: { symbol: asset.symbol, tf: tf.label, mode, candles: [], source: 'NO_LIVE_DATA', lastLiveFetch: Date.now() },
+        asset,
+        tf
+      };
+    }
     if (!candles) {
       const synth = new SyntheticSeries(asset, tf.seconds, 220);
       candles = synth.candles;
