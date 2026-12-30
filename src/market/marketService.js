@@ -170,7 +170,7 @@ class MarketService {
       }
     }
 
-    if (!candles && asset.feedType === 'crypto') {
+    if (!candles) {
       // Binance did not answer: show "no live data" instead of inventing candles.
       // This empty session is not cached, so the next request tries Binance again.
       return {

@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OTC Lab</title>
+<style>body{font-family:system-ui,sans-serif;background:#0b0718;color:#f1f5f9;margin:auto;max-width:900px;padding:10px}.c{background:#1d1539;border:1px solid #3b2d6b;border-radius:14px;padding:12px;margin:10px 0;overflow-x:auto}
+nav a{font-size:12px;padding:6px 12px;border-radius:999px;background:#1d1539;border:1px solid #3b2d6b;color:#c4b5fd;text-decoration:none;margin-right:4px}
+.warn{border-color:#f59e0b;font-size:13px;line-height:1.5}select,button{background:#2a1f52;color:#fff;border:1px solid #6d4bc4;border-radius:8px;padding:8px}td,th{padding:4px 8px;text-align:left;font-size:13px;white-space:nowrap}.up{color:#22d3a6}.dn{color:#ff5c7a}.mut{color:#a5b4fc}</style></head><body>
+<h2>OTC Lab (sirf research)</h2><nav><a href="./">Main</a><a href="trade.html">Trade</a><a href="learn.html">AI Lab</a><a href="status.html">AI Health</a></nav>
+<div class="c warn"><b>Zaroor padho:</b> Yeh Quotex OTC ka data <b>15 minute purana</b> hai (free key), isliye <b>live signal ke liye bekaar</b>. Sirf yeh dekhne ke liye hai ki OTC history mein koi rule sach mein kaam karta tha ya nahi. OTC ka price Quotex khud banata hai, isliye koi bhi OTC signal asli market jaisa nahi hota. Candle mein volume nahi hota. Free data kam din ka hota hai, to nateeje kamzor honge.</div>
+<div class="c"><select id="pair"></select> <button id="go">Jaanch karo</button> <span id="meta" class="mut"></span></div>
+<div class="c"><b>Nateeja</b><div id="verdict" class="mut">OTC list aur data load ho raha hai...</div></div>
+<div class="c"><b>Rules (history ke hisaab se)</b><table id="rules"></table></div>
+<script src="js/core.js"></script><script src="js/paper.js"></script>
+<script>
+const $=i=>document.getElementById(i),BE=10000/185;let idx=null;
+const parse=t=>t.trim().split('\n').map(l=>l.split(',')).filter(p=>p.length===5).map(p=>({t:+p[0],o:+p[1],h:+p[2],l:+p[3],c:+p[4]}));
+function shuffled(c,seed){let s=seed;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+ const tup=c.map(k=>({r:(k.c-k.o)/k.o,u:(k.h-Math.max(k.o,k.c))/Math.max(k.o,k.c),d:(Math.min(k.o,k.c)-k.l)/Math.min(k.o,k.c)}));
+ for(let i=tup.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[tup[i],tup[j]]=[tup[j],tup[i]]}
+ let p=c[0].o;return c.map((k,i)=>{const o=p,cl=o*(1+tup[i].r),hi=Math.max(o,cl)*(1+tup[i].u),lo=Math.min(o,cl)*(1-tup[i].d);p=cl;return{t:k.t,o,h:hi,l:lo,c:cl}})}
+const qualifies=r=>r.good>=3&&r.val.t>=30&&strictLow(r.val.w,r.val.t)>BE;
+async function go(){const sym=$('pair').value;if(!sym)return;$('verdict').textContent='Jaanch ho rahi hai...';
+ const r=await fetch(`data/otc/${sym}.csv?`+Date.now());if(!r.ok){$('verdict').textContent='Is pair ki file nahi mili.';return}
+ const c=parse(await r.text());const hrs=c.length?((c.at(-1).t-c[0].t)/3600):0;
+ $('meta').textContent=`${c.length} candle, ${hrs.toFixed(0)} ghante, aakhri: ${c.length?new Date(c.at(-1).t*1000).toLocaleString():'-'}`;
+ if(c.length<1500){$('verdict').innerHTML=`Sirf ${c.length} candle. Kam se kam <b>1500</b> chahiye (lagbhag 1 din). Data roz judta hai, kuch din baad dobara dekho.`;$('rules').innerHTML='';return}
+ await new Promise(r=>setTimeout(r,30));
+ const rules=learn(c,features(c)),real=rules.filter(qualifies).length;
+ const ctrl=[1,2,3,4,5,6].map(s=>{const k=shuffled(c,s*977);return learn(k,features(k)).filter(qualifies).length});
+ const mx=Math.max(...ctrl),avg=ctrl.reduce((a,b)=>a+b,0)/ctrl.length;
+ $('verdict').innerHTML=`Asli OTC data par <b>${real}</b> rule pass hue (jeetne ki sakht jaanch ke baad). Bina pattern wale <b>shuffled</b> data par 6 baar mein average <b>${avg.toFixed(1)}</b>, sabse zyada <b>${mx}</b> pass hue.<br>`+
+  (real<=mx?'<span class="dn">Shuffled data par bhi utne rule pass ho jate hain, to koi asli pattern saabit nahi hua. Yeh sirf kismat hai.</span>':'<span class="up">Asli data par shuffled se zyada rule pass hue. Dilchasp, par yeh kam din ka data hai. Pakka mat maano, aur data judne do aur dobara dekho.</span>')+
+  `<br><small>Pass hone ka matlab: rule 4 mein se 3 time-windows mein jeeta aur 95%+ bharose ke saath ${BE.toFixed(1)}% (85% payout ka break-even) se upar raha.</small>`;
+ $('rules').innerHTML='<tr><th>Rule<th>Chunne wala hissa<th>Naya test<th>Windows<th>Pass</tr>'+rules.map(x=>`<tr><td>${x.name}<td>${x.val.p.toFixed(1)}% (${x.val.t})<td>${x.test.p.toFixed(1)}% (${x.test.t})<td>${x.good}/4<td class="${qualifies(x)?'up':'mut'}">${qualifies(x)?'haan':'nahi'}</tr>`).join('')}
+(async()=>{try{const r=await fetch('data/otc/index.json?'+Date.now());idx=await r.json()}catch{idx={pairs:[]}}
+ $('pair').innerHTML=idx.pairs.length?idx.pairs.map(p=>`<option value="${p.symbol}">${p.label} (${p.rows} candle)</option>`).join(''):'<option value="">Koi OTC pair nahi</option>';
+ $('verdict').innerHTML=idx.pairs.length?'Pair chuno aur "Jaanch karo" dabao.':`OTC data abhi nahi hai. Steps: (1) otcfeed.com/signup se free key lo, (2) GitHub repo mein Settings, Secrets and variables, Actions mein <code>OTCFEED_API_KEY</code> naam se save karo, (3) <code>docs/data/quotex-assets.txt</code> mein OTC pair likho (jaise <code>EUR/USD (OTC)</code>), (4) Actions mein "otc-data" chalao.${(idx.notFound||[]).length?'<br>Nahi mile: '+idx.notFound.join(', '):''}`;
+ $('go').onclick=go})();
+</script></body></html>

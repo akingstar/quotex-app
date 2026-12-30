@@ -1188,3 +1188,4 @@ body { background: radial-gradient(900px 500px at 50% -100px,#3b1a6e,var(--bg-ro
 .candle-info b.up { color:#22d3a6 } .candle-info b.down { color:#ff5c7a } .candle-info b.flat { color:#94a3b8 }
 .qx{color:#22d3a6}.qlist textarea{background:#150f2b;color:#fff;border:1px solid #6d4bc4;border-radius:8px;padding:6px;font-size:12px}
 .topnav a.pri{background:linear-gradient(135deg,#a855f7,#22d3ee);color:#fff;font-weight:700}
+.topnav{flex-wrap:wrap}

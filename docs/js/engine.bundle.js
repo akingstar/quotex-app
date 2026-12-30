@@ -534,7 +534,7 @@ var process={env:{},uptime:function(){return 0}};
               source = spot ? "LIVE_FX_ANCHORED" : "SIMULATED_FEED";
             }
           }
-          if (!candles && asset.feedType === "crypto") {
+          if (!candles) {
             return {
               session: { symbol: asset.symbol, tf: tf.label, mode, candles: [], source: "NO_LIVE_DATA", lastLiveFetch: Date.now() },
               asset,
