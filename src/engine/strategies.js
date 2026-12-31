@@ -5,6 +5,33 @@ const { videoSignal } = require('./videoStrategy');
 const at = (a, o = 0) => a[a.length - 1 - o];
 const pick = (up, down) => (up ? 'CALL' : down ? 'PUT' : 'WAIT');
 
+// Zone rejection: a horizontal level touched at least twice, a rejection wick that closes back
+// on the right side of it, and filters that skip choppy markets and back-to-back signals.
+function zoneAt(c, i, end) {
+  const n = end, atr = i.atr[end - 1];
+  if (n < 60 || !(atr > 0)) return 'WAIT';
+  const tol = 0.25 * atr, k = c[n - 1], body = Math.abs(k.close - k.open);
+  const recent = c.slice(n - 6, n);
+  if (Math.max(...recent.map((x) => x.high)) - Math.min(...recent.map((x) => x.low)) < 1.2 * atr) return 'WAIT'; // choppy
+  if (recent.filter((x) => Math.abs(x.close - x.open) < 0.3 * (x.high - x.low || 1e-12)).length >= 4) return 'WAIT'; // dojis
+  const lo = [], hi = [];
+  for (let j = Math.max(3, n - 120); j < n - 5; j++) {
+    const w = c.slice(j - 3, j + 4);
+    if (c[j].low === Math.min(...w.map((x) => x.low))) lo.push(c[j].low);
+    if (c[j].high === Math.max(...w.map((x) => x.high))) hi.push(c[j].high);
+  }
+  const zone = (levels, near) => { const m = levels.filter((l) => Math.abs(l - near) <= tol); return m.length >= 2 ? m.reduce((s, x) => s + x, 0) / m.length : null; };
+  const sup = zone(lo, k.low), res = zone(hi, k.high);
+  if (sup !== null && Math.abs(k.low - sup) <= tol && k.close > sup && Math.min(k.open, k.close) - k.low >= body) return 'CALL';
+  if (res !== null && Math.abs(k.high - res) <= tol && k.close < res && k.high - Math.max(k.open, k.close) >= body) return 'PUT';
+  return 'WAIT';
+}
+function zoneSignal(c, i) {
+  const now = zoneAt(c, i, c.length);
+  // not twice in a row: if the previous candle already gave the same signal, skip
+  return now !== 'WAIT' && zoneAt(c, i, c.length - 1) === now ? 'WAIT' : now;
+}
+
 const RULES = {
   ema: ['EMA 9/21 Cross', (c, i) => pick(
     at(i.ema9, 1) <= at(i.ema21, 1) && at(i.ema9) > at(i.ema21),
@@ -28,7 +55,8 @@ const RULES = {
     return pick(a.close < a.open && b.close > a.open && b.open <= a.close,
       a.close > a.open && b.close < a.open && b.open >= a.close);
   }],
-  video: ['Video Price Action', (c) => videoSignal(c).signal]
+  video: ['Video Price Action', (c) => videoSignal(c).signal],
+  zone: ['Zone Rejection (2+ touches)', (c, i) => zoneSignal(c, i)]
 };
 
 RULES.consensus = ['Consensus (2+ agree)', (c, i) => {

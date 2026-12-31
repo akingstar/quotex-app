@@ -219,6 +219,7 @@ const STRATEGIES = {
   macd: { id: 'macd', name: 'MACD Flip', description: 'MACD Flip, 1 candle expiry.' },
   engulfing: { id: 'engulfing', name: 'Engulfing Candle', description: 'Engulfing Candle, 1 candle expiry.' },
   consensus: { id: 'consensus', name: 'Consensus (2+ agree)', description: 'Consensus (2+ agree), 1 candle expiry.' },
+  zone: { id: 'zone', name: 'Zone Rejection (2+ touches)', description: 'Level with 2+ touches, rejection wick, no choppy / back-to-back signals.' },
   video: {
     id: 'video',
     name: 'Video Price Action',
