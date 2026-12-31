@@ -3,9 +3,10 @@
 <h2>AI Health: kya sach mein seekh raha hai?</h2><a href="./">Main</a> · <a href="history.html">History</a> · <a href="top3.html">Top 3</a>
 <div class="c"><b>Seekhne ka jawab</b><div id="verdict">Jaanch ho rahi hai...</div></div>
 <div class="c"><b>Bot (GitHub)</b><ul id="bot"></ul></div>
+<div class="c"><b>Sab bots aur data ek nazar mein</b><ul id="all">Jaanch ho rahi hai...</ul></div>
 <div class="c"><b>Is phone ki jaanch</b><ul id="dev"></ul></div>
 <div class="c"><b>Band kiye hue rules</b><div id="off"></div></div>
-<script src="js/paper.js"></script>
+<script src="js/paper.js"></script><script src="js/quotexlist.js"></script>
 <script>
 const $=i=>document.getElementById(i),li=(t,c='')=>`<li class="${c}">${t}</li>`;
 async function js(u){const r=await fetch(u+'?'+Date.now());if(!r.ok)throw Error(r.status);return r.json()}
@@ -28,6 +29,26 @@ v+=`<br>Total win ${s.rate==null?'-':s.rate.toFixed(1)}%, break-even ${be.toFixe
 $('verdict').innerHTML=v;
 const off=lessons(recs.map(x=>({...x,kind:'live'})),be);
 $('off').innerHTML=off.length?off.map(o=>`${o.rule}, ${o.dur}s, ${o.regime}: ${o.w}/${o.n} jeeta`).join('<br>'):'Abhi koi rule band nahi hua (kisi ke 20 settled result ek halat mein nahi bane, ya sab theek hain).';
+// everything in one place: workflow runs, bot data, OTC data, Quotex list
+(async()=>{const out=[],ago=ms=>{const m=Math.max(0,Math.round((Date.now()-ms)/60000));return m<90?m+' min pehle':m<2880?Math.round(m/60)+' ghante pehle':Math.round(m/1440)+' din pehle'};
+ const owner=location.hostname.split('.')[0],repo=location.pathname.split('/')[1];
+ try{const r=await fetch(`https://api.github.com/repos/${owner}/${repo}/actions/runs?per_page=40`);if(!r.ok)throw Error(r.status);const runs=(await r.json()).workflow_runs||[],seen={};
+  for(const x of runs)if(!seen[x.name]){seen[x.name]=x;}
+  for(const n of ['paper-bot','trade-bot','otc-data']){const x=seen[n];
+   if(!x)out.push(li(`${n}: abhi tak ek bhi baar nahi chala. GitHub Actions tab mein "Run workflow" dabao.`,'warn'));
+   else if(x.status!=='completed')out.push(li(`${n}: abhi chal raha hai`,'ok'));
+   else if(x.conclusion==='success')out.push(li(`${n}: pichla run safal (${ago(Date.parse(x.updated_at))})`,'ok'));
+   else out.push(li(`${n}: pichla run <b>${x.conclusion}</b> (${ago(Date.parse(x.updated_at))}). <a href="${x.html_url}" target="_blank">Log kholo</a> aur uska aakhri hissa bhejo.`,'bad'))}
+ }catch(e){out.push(li('GitHub ka run status nahi mila (limit ya network). Termux mein: gh run list','warn'))}
+ let ql='';try{ql=await (await fetch('data/quotex-assets.txt?'+Date.now())).text()}catch{}
+ QuotexList.set(ql);const nOtc=ql.split('\n').filter(l=>l.trim()&&!l.trim().startsWith('#')&&/otc/i.test(l)).length;
+ out.push(QuotexList.count()?li(`Quotex list (GitHub file): ${QuotexList.count()} pair: ${QuotexList.symbols().join(', ')}`,'ok'):li('GitHub par <code>docs/data/quotex-assets.txt</code> khaali hai. <b>Trade bot tab tak kuch scan nahi karta.</b> (Browser mein daali list sirf us phone par kaam karti hai, bot use nahi dekhta.)','bad'));
+ try{const t=await js('data/trades.json');const op=t.trades.filter(x=>x.status==='OPEN').length,cl=t.trades.filter(x=>x.status==='CLOSED').length;
+  out.push(t.runs?li(`Trade bot: ${t.runs} run, aakhri ${ago(t.updated)}, ${t.pairs||0} pair scan, khule ${op}, band ${cl}`,t.pairs?'ok':'bad'):li('Trade bot ne abhi koi run poora nahi kiya.','warn'))}catch{out.push(li('trades.json nahi mili.','warn'))}
+ try{const o=await js('data/otc/index.json');
+  if(o.pairs&&o.pairs.length){const last=Math.max(...o.pairs.map(p=>p.last||0))*1000;out.push(li(`OTC data: ${o.pairs.length} pair, aakhri candle ${ago(last)} (free data 15 min purana hota hai)`,Date.now()-last>36*3600e3?'warn':'ok'))}
+  else out.push(li(nOtc?`OTC data abhi nahi aaya. List mein ${nOtc} OTC line hai: GitHub secret <code>OTCFEED_API_KEY</code> daalo aur otc-data workflow chalao.${(o.notFound||[]).length?' Nahi mile: '+o.notFound.join(', '):''}`:'OTC: list mein koi (OTC) pair nahi likha, isliye data nahi (ye theek hai agar OTC research nahi chahiye).','warn'))}catch{out.push(li('OTC index nahi mila.','warn'))}
+ $('all').innerHTML=out.join('')})();
 // device checks
 const dev=[];
 try{await new Promise((res,rej)=>{const q=indexedDB.open('healthcheck',1);q.onupgradeneeded=()=>q.result.createObjectStore('t');q.onerror=()=>rej(q.error);q.onsuccess=()=>{const d=q.result,x=d.transaction('t','readwrite');x.objectStore('t').put(1,'k');x.oncomplete=()=>{d.close();res()};x.onerror=()=>rej(x.error)}});dev.push(li('Phone ka storage (IndexedDB): theek','ok'))}catch(e){dev.push(li('Phone ka storage fail: '+(e&&e.message||e)+'. Private/incognito tab ya browser data block ho sakta hai. Isi wajah se AI Lab record nahi bachta.','bad'))}
