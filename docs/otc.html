@@ -6,7 +6,10 @@ nav a{font-size:12px;padding:6px 12px;border-radius:999px;background:#1d1539;bor
 <div class="c warn"><b>Zaroor padho:</b> Yeh Quotex OTC ka data <b>15 minute purana</b> hai (free key), isliye <b>live signal ke liye bekaar</b>. Sirf yeh dekhne ke liye hai ki OTC history mein koi rule sach mein kaam karta tha ya nahi. OTC ka price Quotex khud banata hai, isliye koi bhi OTC signal asli market jaisa nahi hota. Candle mein volume nahi hota. Free data kam din ka hota hai, to nateeje kamzor honge.</div>
 <div class="c"><select id="pair"></select> <button id="go">Jaanch karo</button> <span id="meta" class="mut"></span></div>
 <div class="c"><b>Nateeja</b><div id="verdict" class="mut">OTC list aur data load ho raha hai...</div></div>
+<div class="c"><b>Saari strategies ka test (asli OTC vs shuffled)</b><br><button id="strat">Strategies test karo</button> <span id="sprog" class="mut"></span>
+<div class="mut" style="font-size:12px;margin:6px 0">Har strategy ko aakhri 2000 candle par chalaya jata hai, phir wahi strategy 2 shuffled (pattern-rahit) series par. Strategies zyada hain, isliye "pass" ke liye 95% se bhi sakht (99.6%) bharosa chahiye.</div><table id="stable"></table></div>
 <div class="c"><b>Rules (history ke hisaab se)</b><table id="rules"></table></div>
+<div class="c"><details><summary><b>Feed mein maujood saare Quotex OTC pair</b> <span id="symn" class="mut"></span></summary><div id="syml" class="mut" style="font-size:12px;margin-top:6px"></div><p class="mut" style="font-size:12px">Inmein se jo chahiye, uska naam <code>docs/data/quotex-assets.txt</code> mein (OTC) ke saath likho. Kuch na likho to pehle 10 pair auto aate hain.</p></details></div>
 <script src="js/core.js"></script><script src="js/paper.js"></script>
 <script>
 const $=i=>document.getElementById(i),BE=10000/185;let idx=null;
@@ -29,8 +32,25 @@ async function go(){const sym=$('pair').value;if(!sym)return;$('verdict').textCo
   (real<=mx?'<span class="dn">Shuffled data par bhi utne rule pass ho jate hain, to koi asli pattern saabit nahi hua. Yeh sirf kismat hai.</span>':'<span class="up">Asli data par shuffled se zyada rule pass hue. Dilchasp, par yeh kam din ka data hai. Pakka mat maano, aur data judne do aur dobara dekho.</span>')+
   `<br><small>Pass hone ka matlab: rule 4 mein se 3 time-windows mein jeeta aur 95%+ bharose ke saath ${BE.toFixed(1)}% (85% payout ka break-even) se upar raha.</small>`;
  $('rules').innerHTML='<tr><th>Rule<th>Chunne wala hissa<th>Naya test<th>Windows<th>Pass</tr>'+rules.map(x=>`<tr><td>${x.name}<td>${x.val.p.toFixed(1)}% (${x.val.t})<td>${x.test.p.toFixed(1)}% (${x.test.t})<td>${x.good}/4<td class="${qualifies(x)?'up':'mut'}">${qualifies(x)?'haan':'nahi'}</tr>`).join('')}
-(async()=>{try{const r=await fetch('data/otc/index.json?'+Date.now());idx=await r.json()}catch{idx={pairs:[]}}
+let worker=null,wid=0;const pend={};
+function runOne(candles,strategy){return new Promise(res=>{const id=++wid;pend[id]=res;worker.postMessage({id,candles,strategy})})}
+const toBt=c=>c.map(k=>({time:k.t,open:k.o,high:k.h,low:k.l,close:k.c,volume:0}));
+async function strategies(){const sym=$('pair').value;if(!sym)return;$('strat').disabled=true;$('stable').innerHTML='';
+ const r=await fetch(`data/otc/${sym}.csv?`+Date.now());if(!r.ok){$('sprog').textContent='File nahi mili.';$('strat').disabled=false;return}
+ const c=parse(await r.text()).slice(-2000);if(c.length<1500){$('sprog').textContent=`Sirf ${c.length} candle, kam se kam 1500 chahiye.`;$('strat').disabled=false;return}
+ worker=new Worker('js/otc-worker.js');const ready=await new Promise(res=>{worker.onmessage=e=>{if(e.data.ready)res(e.data.strategies);else{const f=pend[e.data.id];delete pend[e.data.id];f&&f(e.data)}}});
+ const real=toBt(c),ctrl=[1,2].map(s=>toBt(shuffled(c,s*977)));let done=0;const total=ready.length*3,rows=[];
+ for(const [id,name] of ready){const a=await runOne(real,id);done++;$('sprog').textContent=`${done}/${total} chal gaye...`;
+  const b=[];for(const k of ctrl){b.push(await runOne(k,id));done++;$('sprog').textContent=`${done}/${total} chal gaye...`}
+  const n=(a.wins||0)+(a.losses||0),sh=b.filter(x=>!x.error&&(x.wins+x.losses)>0).map(x=>100*x.wins/(x.wins+x.losses)),shAvg=sh.length?sh.reduce((x,y)=>x+y,0)/sh.length:null,low=n?strictLow(a.wins,n,2.9):0;
+  const inv=!a.error&&n>=100&&(100-strictLow(a.losses,n,2.9))<100-BE;rows.push({name,n,rate:n?100*a.wins/n:null,shAvg,low,pass:!a.error&&n>=100&&low>BE,inv,err:a.error});
+  $('stable').innerHTML='<tr><th>Strategy<th>Trade<th>Asli win%<th>Shuffled win%<th>Neeche wala hissa<th>Pass</tr>'+rows.map(x=>`<tr><td>${x.name}<td>${x.err?'error':x.n}<td>${x.rate==null?'-':x.rate.toFixed(1)+'%'}<td>${x.shAvg==null?'-':x.shAvg.toFixed(1)+'%'}<td>${x.low.toFixed(1)}%<td class="${x.pass?'up':x.inv?'dn':'mut'}">${x.pass?'haan':x.inv?'ulta dikha':'nahi'}</tr>`).join('')}
+ worker.terminate();const p=rows.filter(x=>x.pass).length,iv=rows.filter(x=>x.inv).length;
+ $('sprog').innerHTML=p?`<span class="up">${p} strategy pass hui.</span> Par 99.6% bharose ke baad bhi, 15 din se kam data aur kai strategies mein se chunne par yeh kismat ho sakti hai. Dobara dekho jab data badhe.`:'<span class="dn">Koi strategy pass nahi hui.</span> Matlab is OTC history mein koi strategy 85% payout ka break-even (54.1%) bharose ke saath paar nahi kar paayi.';
+ if(iv)$('sprog').innerHTML+=`<br>${iv} strategy ka win% itna neeche hai ki uska <b>ulta</b> jeetta dikha ("ulta dikha"). Yeh sirf history ka nishan hai: pehle ulta rule ko alag se test karo, seedha trade mat karo.`;$('strat').disabled=false}
+(async()=>{try{const r=await fetch('data/otc/symbols.json?'+Date.now());const j=await r.json();$('symn').textContent='('+j.symbols.length+')';$('syml').textContent=j.symbols.length?j.symbols.map(x=>x.name).join(', '):'Abhi list nahi aayi: otc-data workflow ek baar chalne ke baad dikhegi.'}catch{}
+try{const r=await fetch('data/otc/index.json?'+Date.now());idx=await r.json()}catch{idx={pairs:[]}}
  $('pair').innerHTML=idx.pairs.length?idx.pairs.map(p=>`<option value="${p.symbol}">${p.label} (${p.rows} candle)</option>`).join(''):'<option value="">Koi OTC pair nahi</option>';
  $('verdict').innerHTML=idx.pairs.length?'Pair chuno aur "Jaanch karo" dabao.':`OTC data abhi nahi hai. Steps: (1) otcfeed.com/signup se free key lo, (2) GitHub repo mein Settings, Secrets and variables, Actions mein <code>OTCFEED_API_KEY</code> naam se save karo, (3) <code>docs/data/quotex-assets.txt</code> mein OTC pair likho (jaise <code>EUR/USD (OTC)</code>), (4) Actions mein "otc-data" chalao.${(idx.notFound||[]).length?'<br>Nahi mile: '+idx.notFound.join(', '):''}`;
- $('go').onclick=go})();
+ $('go').onclick=go;$('strat').onclick=strategies})();
 </script></body></html>

@@ -38,11 +38,21 @@ class T(unittest.TestCase):
             self.assertGreater(len(rows2), len(rows1))
             self.assertEqual(f.calls[-1][1], rows1[-1][0] + 60)                # asked only for what was missing
 
-    def test_no_otc_line_means_no_requests(self):
+    def test_no_otc_line_with_auto_off_means_no_candle_requests(self):
         with tempfile.TemporaryDirectory() as d:
             f = Fake()
-            info, missing = O.run(f, "BTC/USD\nEthereum", now=1_700_000_000, out_dir=d)
+            info, missing = O.run(f, "BTC/USD\nEthereum", now=1_700_000_000, out_dir=d, auto=False)
             self.assertEqual((info, missing, f.calls), ([], [], []))
+
+    def test_auto_mode_takes_only_quotex_otc_pairs_and_writes_the_full_list(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            f = Fake()
+            info, _ = O.run(f, "BTC/USD", now=1_700_000_000, out_dir=d)
+            self.assertEqual([i["symbol"] for i in info], ["BTCUSD_otc", "EURUSD_otc"])  # no po., no fx., sorted
+            listed = json.load(open(os.path.join(d, "symbols.json")))["symbols"]
+            self.assertEqual([s["symbol"] for s in listed], ["BTCUSD_otc", "EURUSD_otc"])
+            self.assertTrue(json.load(open(os.path.join(d, "index.json")))["auto"])
 
 if __name__ == "__main__":
     unittest.main()

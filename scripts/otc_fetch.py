@@ -69,16 +69,32 @@ def write_rows(path, rows):
             f.write("%d,%s,%s,%s,%s\n" % (r[0], r[1], r[2], r[3], r[4]))
 
 
-def run(client, wanted_text, now=None, out_dir=OUT):
+def quotex_otc(symbols):
+    return sorted(
+        [s for s in symbols if "otc" in s.get("symbol", "").lower() and s.get("broker", "quotex") == "quotex"],
+        key=lambda s: s["symbol"],
+    )
+
+
+def run(client, wanted_text, now=None, out_dir=OUT, auto=True):
+    """auto=True: if the list names no OTC pair, take the first MAX_PAIRS Quotex OTC pairs the feed offers."""
     now = int(now or time.time())
     os.makedirs(out_dir, exist_ok=True)
     lines = wanted(wanted_text)
-    if not lines:
+    symbols = client.symbols().get("symbols", [])
+    available = quotex_otc(symbols)
+    with open(os.path.join(out_dir, "symbols.json"), "w") as f:  # every OTC pair the feed has, for the OTC Lab page
+        json.dump({"updated": now * 1000, "symbols": [{"symbol": s["symbol"], "name": s.get("name", s["symbol"])} for s in available]}, f)
+    is_auto = False
+    if lines:
+        chosen, missing = match(symbols, lines)
+    elif auto and available:
+        is_auto = True
+        chosen, missing = [(s["symbol"], s.get("name", s["symbol"])) for s in available[:MAX_PAIRS]], []
+        print("List mein OTC pair nahi likha, auto mode: pehle %d pair." % len(chosen))
+    else:
         print("Quotex list mein koi OTC pair nahi likha (naam ke saath OTC likho).")
         chosen, missing = [], []
-    else:
-        symbols = client.symbols().get("symbols", [])
-        chosen, missing = match(symbols, lines)
     info = []
     for sym, label in chosen[:MAX_PAIRS]:
         path = os.path.join(out_dir, sym + ".csv")
@@ -97,7 +113,7 @@ def run(client, wanted_text, now=None, out_dir=OUT):
         info.append({"symbol": sym, "label": label, "rows": len(rows), "first": rows[0][0] if rows else None, "last": rows[-1][0] if rows else None})
         print(sym, "rows", len(rows), "new", len(new))
     with open(os.path.join(out_dir, "index.json"), "w") as f:
-        json.dump({"updated": now * 1000, "delayMinutes": 15, "pairs": info, "notFound": missing}, f)
+        json.dump({"updated": now * 1000, "delayMinutes": 15, "pairs": info, "notFound": missing, "auto": is_auto, "available": len(available)}, f)
     return info, missing
 
 
